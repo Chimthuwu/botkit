@@ -45,6 +45,9 @@ The project ends up with:
 ✓ AI chat — toggleable per-channel, OpenRouter-powered with free models.
 ✓ Utility commands — reminders, countdown timers, polls, unit converter.
 ✓ Verification — chatbot-style intro gate or password mode with anti-scam scanning.
+✓ AI Server Designer — `/ai_server_design` and `/ai_category_design` turn a one-line
+  theme into a full set of categories, channels, and roles, with a dry-run preview
+  before anything gets built.
 ✓ Colour-coded, emoji-rich embeds on every response. No bare-text replies.
 ✓ Interactive panels with buttons and modals — slash commands, not text commands.
 ✓ Everything running against free-tier APIs. Zero paid keys required.
@@ -308,6 +311,33 @@ this directory.
 Record the answer as `<BOT_NAME>`. Use it everywhere: the Discord app name, the project
 folder if they picked "right here," the help command title, and the embed footers.
 
+─────── ◈ ───────
+
+### ✦ SUB-STEP 00c — AI SERVER DESIGNER (OPTIONAL ADD-ON)
+
+◇ Ask whether they want AI-generated server layouts
+
+```
+╭──────────────────────────────────────────────────╮
+│ 🤖 WANT THE AI SERVER DESIGNER TOO?
+╰──────────────────────────────────────────────────╯
+
+  Adds /ai_server_design and /ai_category_design —
+  describe a theme, an LLM designs categories,
+  channels, and roles, you approve a preview, and
+  the bot builds it live.
+
+  【 A 】  ✅ Yes — add it
+  【 B 】  ❌ No — skip it
+
+  › Reply with a letter.
+```
+
+Record the answer as `<WANT_SERVER_DESIGNER>`. It needs the same `OPENROUTER_API_KEY`
+as AI chat — if they picked **A — Full house** or **B — AI-focused** in Step 00, that key
+gets collected either way. If they picked **C — Lightweight** and said yes here, Step 03
+collects the OpenRouter key just for this feature.
+
 ✦ ───────── ◇ ───────── ✦
 
 ## ✦ STEP 01 — DISCORD SETUP
@@ -528,7 +558,8 @@ OPENROUTER_API_KEY=<paste your OpenRouter key here>
 ```
 
 The AI chat features need an OpenRouter key. If the human picked **A — Full house** or
-**B — AI-focused**, present this panel before they open the file:
+**B — AI-focused**, or answered **A — Yes** at Sub-Step 00c (AI Server Designer), present
+this panel before they open the file:
 
 ```
 🔑  YOU NEED AN OPENROUTER API KEY
@@ -551,8 +582,8 @@ You'll paste it straight into .env in the next step.
 ⟡ CONTINUE WHEN YOU HAVE THE KEY ⟡
 ```
 
-If the human picked **C — Lightweight**, skip the OpenRouter panel entirely — no AI
-features, no key needed.
+If the human picked **C — Lightweight** and said **No** at Sub-Step 00c, skip the
+OpenRouter panel entirely — no AI features, no key needed.
 
 ### 3.3 Open the file for pasting
 
@@ -710,6 +741,7 @@ and loads every feature cog.
 
 If the human picked A or B, the AI chat cog loads.
 If they picked A, the music cog loads.
+If they said Yes at Sub-Step 00c, the server designer cog loads too.
 Weather, reminders, and utilities load for everyone.
 
 ◌ WRITING main.py...
@@ -781,6 +813,13 @@ async def load_cogs():
     except Exception as e:
         print(f"   ⚠ ai_chat cog failed to load: {e}")
 
+    # ── AI SERVER DESIGNER (opt-in at Sub-Step 00c) ──
+    try:
+        await bot.load_extension("cogs.server_designer")
+        print("   ✓ server_designer")
+    except Exception as e:
+        print(f"   ⚠ server_designer cog failed to load: {e}")
+
 # ── Start ──────────────────────────────────────────────────
 async def main():
     async with bot:
@@ -799,8 +838,10 @@ if __name__ == "__main__":
 ✓ main.py written.
 ```
 
-If the human picked **C — Lightweight**, remove the `openai` import guard and the ai_chat
-load block — the file still works, the try/except just skips what's not there.
+If the human picked **C — Lightweight** and said **No** at Sub-Step 00c, remove the
+`openai` import guard and both the `ai_chat` and `server_designer` load blocks — the file
+still works either way, the try/except just skips what's not there. If they said **Yes**
+at Sub-Step 00c, keep the `server_designer` block even under Lightweight.
 
 ### Create the cogs directory
 
@@ -2653,6 +2694,418 @@ async def setup(bot: commands.Bot):
 ```
 ✓ cogs/verification.py written.
 ```
+
+✦ ───────── ◇ ───────── ✦
+
+## ✦ STEP 04f — THE AI SERVER DESIGNER COG
+
+◇ Build `cogs/server_designer.py` — LLM-generated categories, channels, and roles
+
+Skip this step entirely if the human said **No** at Sub-Step 00c.
+
+```
+◇ BUILDING THE AI SERVER DESIGNER COG
+
+Uses the same OpenRouter free models as AI chat. Features:
+  • /ai_server_design — describe a theme, get 6 categories,
+    ~30 channels, and 5 themed roles
+  • /ai_category_design — describe a theme, get 1 category
+    with 3-6 channels and 2-4 themed roles
+  • Dry-run preview (Approve/Cancel) before anything is built
+  • Admin-only — these commands create real channels and roles
+
+  UX: 🧠 Ephemeral preview with role list, channel counts, and
+      the raw JSON; ✅/❌ buttons; roles created before channels
+      so they sit correctly in the member list.
+
+◌ WRITING cogs/server_designer.py...
+```
+
+Write the server designer cog:
+
+```python
+"""
+cogs/server_designer.py — AI-generated Discord server layouts via OpenRouter.
+
+Commands:
+    /ai_server_design      Design and build a full themed server
+                            (6 categories, ~30 channels, 5 roles)
+    /ai_category_design    Design and build a single themed category
+                            (3-6 channels, 2-4 roles)
+
+Both commands open a modal, generate a JSON layout with an LLM, show a
+dry-run preview with Approve/Cancel buttons, and only touch the server on
+approval. Admin-only — these commands create channels and roles.
+"""
+
+import json
+import os
+import re
+from typing import Optional
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+from openai import AsyncOpenAI
+
+# ── OpenRouter client (shares OPENROUTER_API_KEY with cogs/ai_chat.py) ──────
+_openrouter_key = os.getenv("OPENROUTER_API_KEY", "")
+_openrouter = (
+    AsyncOpenAI(api_key=_openrouter_key, base_url="https://openrouter.ai/api/v1")
+    if _openrouter_key
+    else None
+)
+
+FREE_MODELS = [
+    "google/gemini-2.0-flash:free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "meta-llama/llama-3.2-3b-instruct:free",
+    "openrouter/free",
+]
+
+
+async def _generate_json(system_prompt: str, user_prompt: str) -> Optional[str]:
+    """Ask OpenRouter for raw JSON, falling back through free models."""
+    if not _openrouter:
+        return None
+    for model in FREE_MODELS:
+        try:
+            completion = await _openrouter.chat.completions.create(
+                model=model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                max_tokens=3000,
+                temperature=0.8,
+            )
+            content = completion.choices[0].message.content
+            if content and content.strip():
+                return content.strip()
+        except Exception:
+            continue
+    return None
+
+
+def _extract_json(text: str) -> dict:
+    """LLMs love wrapping JSON in markdown fences or a sentence of preamble — strip it."""
+    try:
+        return json.loads(text.strip())
+    except json.JSONDecodeError:
+        pass
+
+    fenced = re.search(r"```(?:json)?\s*(.*?)\s*```", text, re.DOTALL | re.IGNORECASE)
+    if fenced:
+        try:
+            return json.loads(fenced.group(1).strip())
+        except json.JSONDecodeError:
+            pass
+
+    for match in re.finditer(r"\{", text):
+        start = match.start()
+        for end in range(len(text), start, -1):
+            if text[end - 1] == "}":
+                try:
+                    return json.loads(text[start:end])
+                except json.JSONDecodeError:
+                    continue
+    raise json.JSONDecodeError("Could not extract valid JSON", text, 0)
+
+
+# ── Prompts ──────────────────────────────────────────────────────────────
+
+def _server_prompt(theme: str, style: str) -> str:
+    return (
+        "You are an expert Discord community architect. Design a fully customized "
+        f"Discord server for: '{theme}'.\n"
+        f"Tone preferences: {style}\n\n"
+        "Output ONLY raw JSON. No markdown fences, no preamble.\n\n"
+        "CRITICAL ARCHITECTURE RULE (6 CATEGORIES):\n"
+        "1. ENTRANCE (4 text: Verification, Roles, Introductions, Announcements)\n"
+        "2. MAIN (6 text: General, Offtopic, Memes, Music, Media, Bot Spam)\n"
+        "3. VOICE (4 voice: VC 1, VC 2, VC 3, AFK)\n"
+        "4. SPECIAL INTEREST (5 text: deep sub-topics of the theme)\n"
+        "5. GAMES/FUN (3 text + 1 Game VC)\n"
+        "6. STAFF (2 text + 1 Staff VC)\n\n"
+        "CRITICAL ROLES RULE (5 ROLES):\n"
+        "  - 1 Admin/Mod - hoisted, all-caps with crown/shield emoji\n"
+        "  - 1 identity role - color-only, non-hoisted, matching hex\n"
+        "  - 3 fun/member roles - color-only, non-hoisted\n"
+        '  Each: {"name": "...", "color": "FF5500", "hoist": true/false, "mentionable": false}\n'
+        '  "color": hex without #, or "default" for no color\n\n'
+        "CRITICAL AESTHETIC RULES:\n"
+        "1. Categories: UPPERCASE in creative brackets with emoji\n"
+        "2. Text channels: emoji + '-' + name\n"
+        "3. Voice channels: sound emoji + '-' + name\n\n"
+        "Output exactly:\n"
+        "{\n"
+        '  "roles": [ ... 5 items ... ],\n'
+        '  "categories": [\n'
+        '    {"name": "...", "channels": [\n'
+        '      {"name": "...", "type": "text", "topic": "desc"},\n'
+        '      {"name": "...", "type": "voice", "topic": ""}\n'
+        "    ]}\n"
+        "  ]\n"
+        "}\n"
+        "IMPORTANT: Start with '{' directly. No explanations."
+    )
+
+
+def _category_prompt(theme: str) -> str:
+    return (
+        f"Design ONE Discord category for: '{theme}'.\n"
+        "Output ONLY raw JSON. 3-6 channels, mix of text & voice.\n\n"
+        "ROLES: 2-4 themed roles complementing this category.\n"
+        '  Each: {"name": "...", "color": "FF5500", "hoist": false, "mentionable": false}\n\n'
+        "AESTHETICS:\n"
+        "1. Category: UPPERCASE, brackets, emoji\n"
+        "2. Text: emoji + '-' + name\n"
+        "3. Voice: sound emoji + '-' + name\n\n"
+        "JSON:\n"
+        "{\n"
+        '  "roles": [ ... ],\n'
+        '  "category": {\n'
+        '    "name": "...",\n'
+        '    "channels": [\n'
+        '      {"name": "...", "type": "text", "topic": "..."},\n'
+        '      {"name": "...", "type": "voice", "topic": ""}\n'
+        "    ]\n"
+        "  }\n"
+        "}\n"
+        "IMPORTANT: Start with '{' directly."
+    )
+
+
+# ── Shared build + preview logic ────────────────────────────────────────────
+
+class AIDesignConfirmView(discord.ui.View):
+    """Dry-run preview. Builds nothing until Approve is clicked."""
+
+    def __init__(self, data: dict, theme: str, guild: discord.Guild, is_full_server: bool):
+        super().__init__(timeout=300)  # 5 minutes to decide
+        self.data = data
+        self.theme = theme
+        self.guild = guild
+        self.is_full_server = is_full_server
+
+    @discord.ui.button(label="Approve & Build", style=discord.ButtonStyle.success, emoji="✅")
+    async def approve(self, interaction: discord.Interaction, button: discord.ui.Button):
+        for item in self.children:
+            item.disabled = True
+        await interaction.response.edit_message(view=self)
+        await self._create_roles()
+        if self.is_full_server:
+            await self._build_full_server(interaction)
+        else:
+            await self._build_category(interaction)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.danger, emoji="❌")
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        for item in self.children:
+            item.disabled = True
+        await interaction.response.edit_message(
+            content="🚫 **AI design cancelled.** No channels or roles were created.",
+            view=self,
+        )
+
+    async def _create_roles(self):
+        for role_data in self.data.get("roles", []):
+            try:
+                color = discord.Color.default()
+                hex_str = role_data.get("color", "default")
+                if hex_str and hex_str != "default":
+                    color = discord.Color(int(hex_str.strip("#"), 16))
+                await self.guild.create_role(
+                    name=role_data["name"],
+                    color=color,
+                    hoist=role_data.get("hoist", False),
+                    mentionable=role_data.get("mentionable", False),
+                    reason=f"AI Server Designer — {self.theme}",
+                )
+            except Exception as e:
+                print(f"[ServerDesigner] Role creation failed for '{role_data.get('name')}': {e}")
+
+    async def _create_channels(self, category_data: dict):
+        category = await self.guild.create_category(name=category_data["name"])
+        for chan in category_data.get("channels", []):
+            if chan["type"] == "text":
+                await self.guild.create_text_channel(
+                    name=chan["name"], category=category, topic=chan.get("topic", "")
+                )
+            elif chan["type"] == "voice":
+                await self.guild.create_voice_channel(name=chan["name"], category=category)
+
+    async def _build_full_server(self, interaction: discord.Interaction):
+        for cat_data in self.data.get("categories", []):
+            await self._create_channels(cat_data)
+        await interaction.followup.send(
+            f"✅ **AI server setup complete!** Enjoy '{self.theme}'.", ephemeral=True
+        )
+
+    async def _build_category(self, interaction: discord.Interaction):
+        await self._create_channels(self.data["category"])
+        await interaction.followup.send("✅ **Category built!**", ephemeral=True)
+
+
+def _preview_lines(theme: str, data: dict, is_full_server: bool) -> str:
+    roles = data.get("roles", [])
+    if is_full_server:
+        categories = data.get("categories", [])
+        total_channels = sum(len(c.get("channels", [])) for c in categories)
+        header = (
+            f"📁 **{len(categories)} categories** · "
+            f"💬🔊 **{total_channels} channels** · 🏷️ **{len(roles)} roles**\n"
+        )
+    else:
+        channels = data.get("category", {}).get("channels", [])
+        header = f"📁 **1 category** · 💬🔊 **{len(channels)} channels** · 🏷️ **{len(roles)} roles**\n"
+
+    lines = [f"**🧠 AI Preview — \"{theme}\"**\n", header]
+
+    if roles:
+        lines.append("**Roles:**")
+        for r in roles:
+            hoist = " 📌" if r.get("hoist") else ""
+            color = f" `#{r.get('color')}`" if r.get("color", "default") != "default" else ""
+            lines.append(f"  ▸ {r['name']}{hoist}{color}")
+        lines.append("")
+
+    if is_full_server:
+        for cat in data.get("categories", []):
+            chans = cat.get("channels", [])
+            txt = sum(1 for c in chans if c.get("type") == "text")
+            vc = sum(1 for c in chans if c.get("type") == "voice")
+            lines.append(f"▸ {cat['name']}  *(💬{txt} 🔊{vc})*")
+    else:
+        lines.append(f"▸ {data['category']['name']}")
+
+    preview_json = json.dumps(data, indent=2, ensure_ascii=False)
+    if len(preview_json) > 1500:
+        preview_json = preview_json[:1500] + "\n\n... *(truncated)*"
+    lines.append(f"\n```json\n{preview_json}\n```")
+    return "\n".join(lines)
+
+
+# ── Modals ───────────────────────────────────────────────────────────────
+
+class AIServerSetupModal(discord.ui.Modal, title="AI Server Designer"):
+    theme_input = discord.ui.TextInput(
+        label="What is the theme of the server?",
+        placeholder="e.g., Cyberpunk hacker den, Cozy cottagecore book club...",
+        style=discord.TextStyle.short,
+        required=True,
+        max_length=100,
+    )
+    style_input = discord.ui.TextInput(
+        label="Extra instructions / tone (optional)",
+        placeholder="e.g., Make channel names funny, use lots of emojis...",
+        style=discord.TextStyle.paragraph,
+        required=False,
+        max_length=300,
+    )
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if not _openrouter:
+            return await interaction.response.send_message(
+                "❌ Missing OPENROUTER_API_KEY. Check `.env`.", ephemeral=True
+            )
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        theme = self.theme_input.value
+        style = self.style_input.value or "Standard, clean, and thematic."
+
+        raw = await _generate_json(
+            _server_prompt(theme, style), f"Build the 6-category server for: {theme}"
+        )
+        if raw is None:
+            return await interaction.followup.send(
+                "❌ All AI models are currently unavailable. Try again in a minute.",
+                ephemeral=True,
+            )
+        try:
+            data = _extract_json(raw)
+        except json.JSONDecodeError:
+            return await interaction.followup.send(
+                "❌ The AI failed to output valid JSON. Try again.", ephemeral=True
+            )
+
+        view = AIDesignConfirmView(data=data, theme=theme, guild=interaction.guild, is_full_server=True)
+        await interaction.followup.send(_preview_lines(theme, data, True), view=view, ephemeral=True)
+
+
+class AICategorySetupModal(discord.ui.Modal, title="AI Category Designer"):
+    theme_input = discord.ui.TextInput(
+        label="What is the theme of this category?",
+        placeholder="e.g., A competitive esports wing, A lo-fi study corner...",
+        style=discord.TextStyle.paragraph,
+        required=True,
+        max_length=200,
+    )
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if not _openrouter:
+            return await interaction.response.send_message(
+                "❌ Missing OPENROUTER_API_KEY. Check `.env`.", ephemeral=True
+            )
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        theme = self.theme_input.value
+
+        raw = await _generate_json(_category_prompt(theme), f"Build a category for: {theme}")
+        if raw is None:
+            return await interaction.followup.send(
+                "❌ All AI models are currently unavailable. Try again in a minute.",
+                ephemeral=True,
+            )
+        try:
+            data = _extract_json(raw)
+        except json.JSONDecodeError:
+            return await interaction.followup.send(
+                "❌ The AI failed to output valid JSON. Try again.", ephemeral=True
+            )
+        if "category" not in data:
+            return await interaction.followup.send("❌ Bad AI response — try again.", ephemeral=True)
+
+        view = AIDesignConfirmView(data=data, theme=theme, guild=interaction.guild, is_full_server=False)
+        await interaction.followup.send(_preview_lines(theme, data, False), view=view, ephemeral=True)
+
+
+# ── Cog ──────────────────────────────────────────────────────────────────
+
+class ServerDesigner(commands.Cog):
+    """AI-generated Discord server layouts — categories, channels, roles."""
+
+    def __init__(self, bot: commands.Bot):
+        self.bot = bot
+
+    @app_commands.command(name="ai_server_design", description="🤖 Design and build a full themed server with AI")
+    @app_commands.checks.has_permissions(administrator=True)
+    async def ai_server_design(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(AIServerSetupModal())
+
+    @app_commands.command(name="ai_category_design", description="🧩 Design and build a themed category with AI")
+    @app_commands.checks.has_permissions(administrator=True)
+    async def ai_category_design(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(AICategorySetupModal())
+
+
+async def setup(bot: commands.Bot):
+    if not _openrouter:
+        print("⚠️  server_designer: OPENROUTER_API_KEY not set — cog loaded but won't respond")
+    await bot.add_cog(ServerDesigner(bot))
+```
+
+```
+✓ cogs/server_designer.py written.
+```
+
+> **Standalone version:** this cog is the botkit-native, single-file version of the
+> feature — self-contained, using the same OpenRouter client pattern as `cogs/ai_chat.py`.
+> For a version with a 7-provider fallback chain (Gemini, Grok, LiteLLM, Requesty,
+> Cloudflare AI) and a boot-time model auto-detection probe — meant for dropping into a
+> bot that already exists — see the standalone
+> [ai-server-designer](https://github.com/Chimthuwu/ai-server-designer) repo.
+
+✦ ───────── ◇ ───────── ✦
+
 ## ✦ STEP 05 — FIRST LAUNCH
 
 ◇ Start the bot and verify every cog
@@ -2669,6 +3122,7 @@ correctly you'll see:
        ✓ weather  ✓ reminders  ✓ utilities  ✓ verification
        ✓ music
        ✓ ai_chat
+       ✓ server_designer
 
 ◌ RUNNING: python main.py
 
@@ -2708,6 +3162,12 @@ Run these in Discord, one at a time:
 
     /aichat
         → Should show the config panel.  (skip if Lightweight)
+
+    /ai_server_design
+        → Should open a modal, then show a preview with
+          Approve/Cancel buttons.  (skip unless Sub-Step 00c
+          was Yes) Cancel to avoid actually building a test
+          server, unless you want to see it through.
 
     /verify
         → Should open the verification dashboard.
@@ -2764,6 +3224,11 @@ Your Discord bot is alive and responding.
                          Two personalities: creative + neutral.
                          OpenRouter free models — no card.
 
+     🧠  Server Designer  /ai_server_design, /ai_category_design
+                         Describe a theme, approve a preview,
+                         get real categories, channels & roles.
+                         OpenRouter free models — no card.
+
      🛡️  Verification    /verify (config dashboard), /verifystyle,
                          /welcome-test (preview join flow)
                          💬 Chatbot intro mode or 🔑 Password gate.
@@ -2786,6 +3251,7 @@ Your Discord bot is alive and responding.
      cogs/weather.py       Open-Meteo weather lookups
      cogs/verification.py New-member gatekeeping + anti-scam scanning
      cogs/ai_chat.py       Channel-configurable AI chat
+     cogs/server_designer.py  AI-generated categories, channels & roles
      cogs/reminders.py     Timed reminder system
      cogs/utilities.py     Countdown, polls, unit converter
      .env                  Bot token + API keys
@@ -2796,6 +3262,7 @@ Your Discord bot is alive and responding.
      ✓ Music       — YouTube audio (free), ffmpeg (free)
      ✓ Weather     — Open-Meteo API (free, unlimited)
      ✓ AI Chat     — OpenRouter :free models (daily cap)
+     ✓ Server Designer — OpenRouter :free models (daily cap)
      ✓ All utils   — no external APIs
 
 ──────── ◈ ════════ ◈ ────────
@@ -2820,6 +3287,10 @@ Your Discord bot is alive and responding.
 - **Persist AI chat config:** right now toggles reset on restart. Add a
   `data/ai_config.json` save/load in the cog's `__init__` if you want
   persistence.
+- **Customise the server designer's layout:** edit the `CRITICAL ARCHITECTURE
+  RULE` and `CRITICAL ROLES RULE` blocks in `cogs/server_designer.py` →
+  `_server_prompt()` / `_category_prompt()`. Keep counts fixed ("6 categories,"
+  not "4-6") — the LLM follows a fixed number far more reliably than a range.
 - **Add a `/help` command:** list every slash command with a description.
   discord.py's `app_commands` auto-registers them, but a help embed is a nice
   touch.
@@ -2835,8 +3306,10 @@ Your Discord bot is alive and responding.
   A second OpenRouter account (different email) doubles the cap.
 - **yt-dlp occasionally breaks.** YouTube changes their extraction signatures
   every few months. `pip install --upgrade yt-dlp` fixes it.
-- **Discord rate limits channel creation.** If you add a `/nuke` or mass
-  channel creation feature later, insert `asyncio.sleep(1)` between API calls.
+- **Discord rate limits channel creation.** A full `/ai_server_design` build
+  creates ~30 channels + 5 roles back to back; on a fresh server this is
+  usually fine, but if you see 429s, insert `asyncio.sleep(0.5)` between the
+  `create_*` calls in `AIDesignConfirmView._create_channels`.
 - **`on_message` and slash commands don't conflict.** The AI chat cog uses
   `on_message` for @mentions and `app_commands` for `/aichat` — they're
   separate systems in discord.py.
