@@ -48,6 +48,8 @@ The project ends up with:
 ✓ AI Server Designer — `/ai_server_design` and `/ai_category_design` turn a one-line
   theme into a full set of categories, channels, and roles, with a dry-run preview
   before anything gets built.
+✓ Optional Live Console — `python tui.py` gives a Textual dashboard with a live
+  event feed, a server tree, and a stats sidebar, in place of the headless launcher.
 ✓ Colour-coded, emoji-rich embeds on every response. No bare-text replies.
 ✓ Interactive panels with buttons and modals — slash commands, not text commands.
 ✓ Everything running against free-tier APIs. Zero paid keys required.
@@ -338,6 +340,35 @@ as AI chat — if they picked **A — Full house** or **B — AI-focused** in St
 gets collected either way. If they picked **C — Lightweight** and said yes here, Step 03
 collects the OpenRouter key just for this feature.
 
+─────── ◈ ───────
+
+### ✦ SUB-STEP 00d — LIVE CONSOLE (OPTIONAL ADD-ON)
+
+◇ Ask whether they want a terminal dashboard for the running bot
+
+```
+╭──────────────────────────────────────────────────╮
+│ 🖥️  WANT A LIVE TERMINAL DASHBOARD?
+╰──────────────────────────────────────────────────╯
+
+  Adds tui.py — a Textual dashboard you run instead
+  of `python main.py`. Same bot, wrapped in a live
+  view: a scrolling event console (messages, joins,
+  slash commands), a server tree, and a stats panel
+  (ping, guilds, users, CPU/RAM). Read-only — it
+  watches the bot, it doesn't drive it. `python
+  main.py` still works as the plain headless launcher.
+
+  【 A 】  ✅ Yes — add it
+  【 B 】  ❌ No — skip it
+
+  › Reply with a letter.
+```
+
+Record the answer as `<WANT_CONSOLE>`. If **A**, Step 02 installs `textual` and
+`psutil`, and Step 04g writes `tui.py`. If **B**, skip Step 04g entirely and don't
+install those packages — nothing else in the build depends on them.
+
 ✦ ───────── ◇ ───────── ✦
 
 ## ✦ STEP 01 — DISCORD SETUP
@@ -476,6 +507,13 @@ Then run the command (or adapt for the OS):
 
 ```bash
 pip install discord.py python-dotenv yt-dlp aiohttp openai
+```
+
+If the human said **Yes** at Sub-Step 00d (Live Console), also install Textual and
+psutil — these power `tui.py` and nothing else:
+
+```bash
+pip install "textual>=0.86" psutil
 ```
 
 If the human picked **A — Full house**, also check for `ffmpeg`:
@@ -3106,6 +3144,373 @@ async def setup(bot: commands.Bot):
 
 ✦ ───────── ◇ ───────── ✦
 
+## ✦ STEP 04g — THE LIVE CONSOLE (TUI)
+
+◇ Build `tui.py` — a Textual dashboard for the running bot
+
+Skip this step entirely if the human said **No** at Sub-Step 00d.
+
+```
+◇ BUILDING THE LIVE CONSOLE
+
+tui.py is an alternate launcher. It imports the same
+bot and cogs main.py builds, then wraps them in a
+Textual dashboard:
+
+  • CONSOLE   — scrolling event feed: messages, joins
+                and leaves, completed slash commands,
+                errors. Timestamped, colour-coded.
+  • DASHBOARD — status, ping, guild/user/voice counts,
+                cog count, CPU/RAM (psutil).
+  • TREE      — every guild → category → channel, with
+                voice-channel members shown live.
+
+  Read-only. No input bar — it observes the bot, it
+  doesn't send commands. `python main.py` is untouched
+  and still the headless launcher.
+
+  Keys: ctrl+t theme · ctrl+r refresh tree · ctrl+l
+        clear · ctrl+s screenshot (→ screenshots/*.svg)
+        · ctrl+q quit. 12 themes, choice persists to
+        data/tui_theme.txt.
+
+◌ WRITING tui.py...
+```
+
+`tui.py` goes in the **project root**, next to `main.py` — it is not a cog. It needs
+`main.py` to expose `bot` and `load_cogs` at module scope, which the Step 04 skeleton
+already does (the `if __name__ == "__main__"` guard keeps the import side-effect-free).
+
+Write the file:
+
+```python
+"""
+tui.py — a live terminal dashboard for <BOT_NAME>.
+
+Run with:
+    python tui.py
+
+Boots the same bot main.py builds, wrapped in a Textual dashboard: a live
+event console, a server tree, and a stats sidebar. Read-only — it observes
+the bot, it does not drive it. `python main.py` is still the plain headless
+launcher and is not affected by this file.
+"""
+
+import asyncio
+import os
+from datetime import datetime
+
+import discord
+from dotenv import load_dotenv
+from textual.app import App, ComposeResult
+from textual.containers import Container, Vertical, Horizontal
+from textual.theme import Theme
+from textual.widgets import Static, RichLog, Tree, Footer
+
+from main import bot, load_cogs
+
+try:
+    import psutil
+except ImportError:
+    psutil = None
+
+load_dotenv(override=True)
+
+
+# ── Extra themes (Textual ships the rest of the cycle built-in) ─────────────
+def _theme(name, bg, fg, pri, sec, acc):
+    return Theme(
+        name=name, background=bg, surface=bg, panel=bg,
+        foreground=fg, primary=pri, secondary=sec, accent=acc,
+    )
+
+CUSTOM_THEMES = [
+    _theme("one-dark",   "#282C34", "#ABB2BF", "#61AFEF", "#C678DD", "#98C379"),
+    _theme("synthwave",  "#2B213A", "#F8F8F2", "#FF79C6", "#BD93F9", "#F1FA8C"),
+    _theme("everforest", "#2D353B", "#D3C6AA", "#A7C080", "#83C092", "#DBBC7E"),
+    _theme("kanagawa",   "#1F1F28", "#DCD7BA", "#7E9CD8", "#957FB8", "#98BB6C"),
+    _theme("rose-pine",  "#191724", "#E0DEF4", "#C4A7E7", "#EBBCBA", "#9CCFD8"),
+    _theme("cobalt",     "#193549", "#FFFFFF", "#FFC600", "#0088FF", "#FF9D00"),
+    _theme("amoled",     "#000000", "#EEEEEE", "#FFFFFF", "#AAAAAA", "#8BE9FD"),
+]
+
+# ctrl+t cycles this list; the choice is saved to data/tui_theme.txt.
+THEME_CYCLE = [
+    "one-dark", "dracula", "catppuccin-mocha", "tokyo-night", "gruvbox", "nord",
+    "synthwave", "everforest", "kanagawa", "rose-pine", "cobalt", "amoled",
+]
+THEME_FILE = "data/tui_theme.txt"
+
+
+class BotkitConsole(App):
+
+    CSS = """
+    Screen { layout: vertical; background: $background; }
+
+    #header-bar { height: 1; background: $surface; layout: horizontal; padding: 0 1; }
+    #header-title { width: 1fr; content-align: left middle; color: $primary; text-style: bold; }
+    #header-clock { width: auto; content-align: right middle; color: $foreground 60%; }
+
+    #body { layout: horizontal; height: 1fr; }
+
+    #sidebar {
+        width: 44; height: 100%; background: $surface;
+        border: tall $primary 40%; border-title-color: $primary; border-title-style: bold;
+    }
+    #stats { height: auto; padding: 1 2; border-bottom: solid $primary 20%; }
+    #tree { height: 1fr; overflow-y: auto; padding: 0 1; background: $surface; }
+
+    #console {
+        width: 1fr; height: 100%; background: $background; padding: 0 1;
+        border: tall $secondary 40%; border-title-color: $secondary; border-title-style: bold;
+    }
+
+    Tree > .tree--cursor { background: $primary 20%; }
+    Footer { height: 1; }
+    """
+
+    BINDINGS = [
+        ("ctrl+t", "next_theme",     "Theme"),
+        ("ctrl+r", "refresh_tree",   "Refresh"),
+        ("ctrl+l", "clear_console",  "Clear"),
+        ("ctrl+s", "screenshot",     "Screenshot"),
+        ("ctrl+q", "quit",           "Quit"),
+    ]
+
+    def __init__(self, bot):
+        super().__init__()
+        self.bot = bot
+        self._buf = []            # log lines written before the console mounts
+        self._theme_idx = 0
+        self._tree_done = False
+        for t in CUSTOM_THEMES:
+            self.register_theme(t)
+
+    # ── Layout ─────────────────────────────────────────────────────────────
+    def compose(self) -> ComposeResult:
+        with Horizontal(id="header-bar"):
+            yield Static("", id="header-title")
+            yield Static("", id="header-clock")
+        with Container(id="body"):
+            with Vertical(id="sidebar"):
+                yield Static(id="stats")
+                yield Tree("Servers", id="tree")
+            yield RichLog(id="console", markup=True, wrap=True, max_lines=6000)
+        yield Footer()
+
+    def on_mount(self) -> None:
+        try:
+            with open(THEME_FILE) as f:
+                saved = f.read().strip()
+        except OSError:
+            saved = "one-dark"
+        if saved not in THEME_CYCLE:
+            saved = "one-dark"
+        self._theme_idx = THEME_CYCLE.index(saved)
+        try:
+            self.theme = saved
+        except Exception:
+            self.theme = "textual-dark"
+
+        self.query_one("#sidebar", Vertical).border_title = "  DASHBOARD  "
+        self.query_one("#console", RichLog).border_title = "  CONSOLE  "
+        self.query_one("#tree", Tree).root.expand()
+
+        console = self.query_one("#console", RichLog)
+        for line in self._buf:
+            console.write(line)
+        self._buf.clear()
+        self.log_line("console up — waiting for the bot to connect…", "cyan")
+
+        self.set_interval(1.0, self._tick)
+        self.set_interval(2.0, self._maybe_populate_tree)
+
+    # ── Console writer ─────────────────────────────────────────────────────
+    def log_line(self, text: str, style: str = "green") -> None:
+        ts = datetime.now().strftime("%H:%M:%S")
+        msg = f"[dim]{ts}[/dim]  [{style}]{text}[/{style}]"
+        try:
+            log = self.query_one("#console", RichLog)
+            log.write(msg)
+        except Exception:
+            self._buf.append(msg)
+
+    # ── Header + stats, once a second ──────────────────────────────────────
+    def _tick(self) -> None:
+        b = self.bot
+        ready = b.is_ready()
+        name = b.user.name if b.user else "<BOT_NAME>"
+        state = "[green]online[/green]" if ready else "[yellow]connecting…[/yellow]"
+        self.query_one("#header-title", Static).update(f"  [b]{name}[/b]  [dim]│[/dim]  {state}")
+        self.query_one("#header-clock", Static).update(
+            f"[dim]{datetime.now():%H:%M:%S}[/dim] "
+        )
+
+        if ready and b.latency == b.latency:  # b.latency is NaN before first heartbeat
+            ms = b.latency * 1000
+            col = "green" if ms < 100 else ("yellow" if ms < 250 else "red")
+            ping = f"[{col}]{ms:.0f}ms[/{col}]"
+        else:
+            ping = "[dim]—[/dim]"
+
+        users = sum((g.member_count or 0) for g in b.guilds)
+        voice = sum(len(vc.members) for g in b.guilds for vc in g.voice_channels)
+
+        lines = [
+            f"[b cyan]STATUS[/b cyan]  " + ("[green]READY[/green]" if ready else "[yellow]…[/yellow]"),
+            f"[b cyan]PING[/b cyan]    {ping}",
+            f"[b cyan]GUILDS[/b cyan]  {len(b.guilds)}",
+            f"[b cyan]USERS[/b cyan]   {users}",
+            f"[b cyan]VOICE[/b cyan]   {voice}",
+            f"[b cyan]COGS[/b cyan]    {len(b.extensions)}",
+        ]
+        if psutil:
+            try:
+                lines += [
+                    "",
+                    f"[b cyan]CPU[/b cyan]     {psutil.cpu_percent():.0f}%",
+                    f"[b cyan]RAM[/b cyan]     {psutil.virtual_memory().percent:.0f}%",
+                ]
+            except Exception:
+                pass
+        self.query_one("#stats", Static).update("\n".join(lines))
+
+    # ── Server tree ───────────────────────────────────────────────────────
+    def _maybe_populate_tree(self) -> None:
+        if self._tree_done or not self.bot.is_ready():
+            return
+        self._tree_done = True
+        self._build_tree()
+
+    def _build_tree(self) -> None:
+        tree = self.query_one("#tree", Tree)
+        tree.clear()
+        for guild in sorted(self.bot.guilds, key=lambda g: g.name.lower()):
+            gnode = tree.root.add(f"[blue b]● {guild.name}[/blue b]", expand=True)
+            cats = {
+                cat.id: gnode.add(f"[yellow]{cat.name}[/yellow]")
+                for cat in guild.categories
+            }
+            for ch in sorted(guild.channels, key=lambda c: getattr(c, "position", 0)):
+                parent = cats.get(ch.category_id, gnode)
+                if isinstance(ch, discord.TextChannel):
+                    parent.add_leaf(f"# {ch.name}")
+                elif isinstance(ch, (discord.VoiceChannel, discord.StageChannel)):
+                    members = ch.members
+                    label = (
+                        f"[green b]🔊 {ch.name}[/green b]" if members
+                        else f"[cyan]🔊 {ch.name}[/cyan]"
+                    )
+                    vnode = parent.add(label, expand=bool(members))
+                    for m in members:
+                        vnode.add_leaf(f"● {m.display_name}")
+        tree.root.expand()
+
+    # ── Bot listeners — attached in _run() before bot.start() ──────────────
+    def attach_listeners(self) -> None:
+        app = self
+        b = self.bot
+
+        async def on_ready():
+            app.log_line(f"{b.user} online · {len(b.guilds)} guild(s)", "green")
+            app._tree_done = False  # rebuild the tree on (re)connect
+
+        async def on_message(m):
+            if m.author.bot:
+                return
+            where = f"{m.guild.name}·#{m.channel.name}" if m.guild else "DM"
+            text = (m.clean_content or "").replace("[", r"\[")[:120]
+            app.log_line(f"[dim]{where}[/dim] [b]{m.author.display_name}[/b] {text}", "white")
+
+        async def on_member_join(mem):
+            app.log_line(f"→ {mem} joined {mem.guild.name}", "green")
+
+        async def on_member_remove(mem):
+            app.log_line(f"← {mem} left {mem.guild.name}", "yellow")
+
+        async def on_app_command_completion(interaction, command):
+            app.log_line(f"✓ /{command.qualified_name} · {interaction.user.display_name}", "cyan")
+
+        for fn in (on_ready, on_message, on_member_join,
+                   on_member_remove, on_app_command_completion):
+            b.add_listener(fn, fn.__name__)
+
+        @b.tree.error
+        async def _on_tree_error(interaction, error):
+            app.log_line(f"slash error: {error}", "red")
+
+    # ── Actions ───────────────────────────────────────────────────────────
+    def action_next_theme(self) -> None:
+        self._theme_idx = (self._theme_idx + 1) % len(THEME_CYCLE)
+        name = THEME_CYCLE[self._theme_idx]
+        try:
+            self.theme = name
+            os.makedirs("data", exist_ok=True)
+            with open(THEME_FILE, "w") as f:
+                f.write(name)
+            self.log_line(f"theme → {name}", "cyan")
+        except Exception as e:
+            self.log_line(f"theme '{name}' unavailable ({e})", "red")
+
+    def action_refresh_tree(self) -> None:
+        self._build_tree()
+        self.log_line("tree refreshed", "cyan")
+
+    def action_clear_console(self) -> None:
+        self.query_one("#console", RichLog).clear()
+
+    def action_screenshot(self) -> None:
+        os.makedirs("screenshots", exist_ok=True)
+        stem = self.bot.user.name if self.bot.user else "bot"
+        path = os.path.join("screenshots", f"{stem}_{datetime.now():%Y%m%d_%H%M%S}.svg")
+        try:
+            self.save_screenshot(path)
+            self.log_line(f"screenshot → {path}", "green")
+        except Exception as e:
+            self.log_line(f"screenshot failed: {e}", "red")
+
+
+async def _run() -> None:
+    token = os.getenv("DISCORD_BOT_TOKEN")
+    if not token:
+        raise RuntimeError("DISCORD_BOT_TOKEN is missing from .env")
+
+    app = BotkitConsole(bot)
+    async with bot:
+        await load_cogs()
+        app.attach_listeners()
+        loaded = ", ".join(sorted(e.split(".")[-1] for e in bot.extensions))
+        app.log_line(f"loaded {len(bot.extensions)} cog(s): {loaded}", "green")
+        asyncio.create_task(bot.start(token))
+        try:
+            await app.run_async()
+        finally:
+            if not bot.is_closed():
+                await bot.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(_run())
+```
+
+```
+✓ tui.py written.
+```
+
+Note the two behaviours the console relies on and why they're safe:
+
+- **`from main import bot, load_cogs`** works because Step 04's `main.py` defines both
+  at module scope and guards the actual launch behind `if __name__ == "__main__"`.
+  Importing `main` just builds the `bot` object — it doesn't connect.
+- **`bot.add_listener` is additive.** `main.py`'s `@bot.event on_ready` still runs
+  (it's what syncs the slash-command tree); the console's `on_ready` runs alongside it.
+
+If the cog-load checkmarks from `main.py` flash on screen for a moment before the
+dashboard paints, that's expected — `load_cogs()` prints to stdout before Textual
+takes the screen. Nothing is wrong.
+
+✦ ───────── ◇ ───────── ✦
+
 ## ✦ STEP 05 — FIRST LAUNCH
 
 ◇ Start the bot and verify every cog
@@ -3196,6 +3601,18 @@ clicker sees the confirmation).
 If the bot doesn't appear online at all, the token is wrong — check `.env` for typos
 and extra whitespace. Discord tokens never contain spaces.
 
+If the human said **Yes** at Sub-Step 00d, also launch the Live Console once to
+confirm it renders:
+
+```bash
+python tui.py
+```
+
+Within a second or two you should see the DASHBOARD sidebar fill with STATUS / PING /
+GUILDS, the server TREE populate, and the CONSOLE start printing events as they happen
+in Discord. `ctrl+t` cycles themes, `ctrl+q` quits (and shuts the bot down cleanly).
+If it starts but the tree stays empty, wait — it fills in as soon as `on_ready` fires.
+
 ✦ ───────── ◇ ───────── ✦
 
 ## ✦ STEP 06 — SYSTEM REPORT
@@ -3244,9 +3661,16 @@ Your Discord bot is alive and responding.
 
      🔄  Unit Converter   /convert 100 c f
 
+     🖥️  Live Console      python tui.py
+                         Textual dashboard — event console, server
+                         tree, ping/guild/user/CPU stats, 12 themes,
+                         ctrl+s screenshot. Read-only. (skip unless
+                         Sub-Step 00d was Yes)
+
 ◇ FILES CREATED
 
-     main.py              Entry point
+     main.py              Entry point (headless launcher)
+     tui.py                Live terminal dashboard (opt-in, Sub-Step 00d)
      cogs/music.py         YouTube music playback
      cogs/weather.py       Open-Meteo weather lookups
      cogs/verification.py New-member gatekeeping + anti-scam scanning
@@ -3295,7 +3719,12 @@ Your Discord bot is alive and responding.
   discord.py's `app_commands` auto-registers them, but a help embed is a nice
   touch.
 - **Host it:** a free-tier cloud VM (Oracle Always Free, Google Cloud free
-  tier, a Raspberry Pi at home) can keep the bot online 24/7.
+  tier, a Raspberry Pi at home) can keep the bot online 24/7. Run `python main.py`
+  under systemd, not `python tui.py` — the Live Console needs an interactive
+  terminal and adds nothing on a headless box.
+- **Extend the Live Console:** `tui.py` is a plain Textual `App`. Add a binding +
+  `action_*` method for anything you want at a keystroke, or add another
+  `bot.add_listener` in `attach_listeners()` to stream more events into the console.
 
 ═══ ◇ ═════════════ ◇ ═══
 
@@ -3319,6 +3748,13 @@ Your Discord bot is alive and responding.
 - **Windows and ffmpeg PATH.** If `ffmpeg -version` works in a normal terminal
   but the bot says "ffmpeg not found," the bot may be running in a different
   environment (venv, Docker, systemd). Check PATH inside that environment.
+- **The Live Console needs a real terminal.** `python tui.py` requires Textual
+  (`pip install "textual>=0.86" psutil`) and a TTY — it won't run under systemd,
+  cron, or a piped stdout. Those setups use `python main.py`. Quitting the console
+  with `ctrl+q` closes the bot connection too; that's intentional.
+- **`from main import bot` must stay import-safe.** If you edit `main.py`, keep the
+  `bot.start()` call inside `if __name__ == "__main__":` — `tui.py` imports the
+  module and would otherwise try to connect twice.
 
 ```
              ✦  unknown

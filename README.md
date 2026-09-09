@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#-what-is-this"><img alt="Docs" src="https://img.shields.io/badge/docs-3,335_lines-5865F2?style=flat-square"></a>
+  <a href="#-what-is-this"><img alt="Docs" src="https://img.shields.io/badge/docs-3,771_lines-5865F2?style=flat-square"></a>
   <a href="#-file-index"><img alt="Files" src="https://img.shields.io/badge/files-1_runbook-5865F2?style=flat-square"></a>
   <a href="#-architecture"><img alt="Architecture" src="https://img.shields.io/badge/arch-LLM_driven-F05032?style=flat-square&logo=openai&logoColor=white"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
@@ -56,7 +56,7 @@ everything from scratch, one step at a time.
 
 | File | What It Builds |
 |---|---|
-| **`BOTKIT.agent.md`** | A complete Discord bot with music, weather, AI chat, an AI server designer, reminders, polls, countdown timers, unit converter, and a verification gate |
+| **`BOTKIT.agent.md`** | A complete Discord bot with music, weather, AI chat, an AI server designer, reminders, polls, countdown timers, unit converter, a verification gate, and an optional Textual dashboard for the running bot |
 
 Everything runs on **free-tier models** via OpenRouter. Zero paid API keys required.
 
@@ -80,9 +80,11 @@ Everything runs on **free-tier models** via OpenRouter. Zero paid API keys requi
 | ⏳ **Countdown** | `/countdown raid 30` | Live-updating embed that edits itself every second |
 | 📊 **Polls** | `/poll "Best album?" Rumours Thriller` | Auto-reactions with 1️⃣2️⃣3️⃣, embed results |
 | 🔄 **Converter** | `/convert 100 c f` | km↔mi, kg↔lb, °C↔°F |
+| 🖥️ **Live Console** | `python tui.py` | Textual dashboard — live event feed, server tree, ping/guild/user/CPU stats, 12 themes, `ctrl+s` screenshot. Read-only. |
 
-Music, AI chat, and the AI server designer are opt-in — picked in Step 00 / Sub-Step 00c.
-Weather, verification, reminders, and the utility commands build for everyone.
+Music, AI chat, the AI server designer, and the Live Console are opt-in — picked in
+Step 00 / Sub-Steps 00c–00d. Weather, verification, reminders, and the utility commands
+build for everyone.
 
 ---
 
@@ -120,6 +122,7 @@ Weather, verification, reminders, and the utility commands build for everyone.
                     │  • cogs/reminders                      │
                     │  • cogs/utilities                      │
                     │  • cogs/verification                   │
+                    │  • tui.py  (optional live console)     │
                     └────────────────────────────────────────┘
                                          │
                                          ▼
@@ -145,8 +148,8 @@ botkit/
 │
 ├── README.md                  ← You are here
 │
-└── BOTKIT.agent.md            ← Bot provisioning runbook (3,335 lines)
-    ├── Step 00 — Intent (bot type, name, location, AI server designer opt-in)
+└── BOTKIT.agent.md            ← Bot provisioning runbook (3,771 lines)
+    ├── Step 00 — Intent (bot type, name, location, server designer + console opt-ins)
     ├── Step 01 — Discord app creation (4 guided panels)
     ├── Step 02 — Dependencies (pip + ffmpeg)
     ├── Step 03 — Credential write (.env + .gitignore)
@@ -157,6 +160,7 @@ botkit/
     ├── Step 04d — Utilities (reminders, countdown, polls, converter)
     ├── Step 04e — Verification (chatbot gate + anti-scam)
     ├── Step 04f — AI Server Designer cog (OpenRouter :free)
+    ├── Step 04g — Live Console (tui.py — Textual dashboard, opt-in)
     ├── Step 05 — First launch + feature verification
     └── Step 06 — System report
 ```
@@ -226,6 +230,7 @@ tests. The human answers 4–6 multiple-choice questions and pastes one token.
 | **OpenRouter API key** | Free model access | ✓ (no card) |
 | **ffmpeg** | Audio transcoding (music only) | ✓ |
 | **yt-dlp** | YouTube audio extraction (music only) | ✓ |
+| **textual** + **psutil** | Live Console TUI (`tui.py` only) | ✓ |
 
 ---
 
@@ -239,6 +244,7 @@ tests. The human answers 4–6 multiple-choice questions and pastes one token.
   └─ Ask: where does it live?
   └─ Ask: what's its name?
   └─ Ask: want the AI server designer too? (Sub-Step 00c)
+  └─ Ask: want the live terminal dashboard? (Sub-Step 00d)
 
 ✦ STEP 01 — DISCORD SETUP
   └─ Panel 1: Create app (link)
@@ -258,11 +264,12 @@ tests. The human answers 4–6 multiple-choice questions and pastes one token.
 ✦ STEP 04 — BOT SKELETON
   └─ main.py written inline
 
-✦ STEPS 04a–04f — COGS
+✦ STEPS 04a–04g — COGS + CONSOLE
   └─ Each cog written inline as a complete file
   └─ Each cog built to the UX Directive
   └─ Each cog tested in Step 05
   └─ 04f (AI server designer) skipped unless opted into at Sub-Step 00c
+  └─ 04g (tui.py live console) skipped unless opted into at Sub-Step 00d
 
 ✦ STEP 05 — FIRST LAUNCH
   └─ python main.py
