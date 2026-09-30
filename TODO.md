@@ -13,7 +13,8 @@ this repo — the runbook writes every file inline.
 - Runbook covers Step 00 → Step 06 (intent → discord setup → deps → creds →
   skeleton → cogs 04a–04g → first launch → system report).
 - **Done:** optional Textual **Live Console** (read-only TUI dashboard modelled on
-  `z:\BUDDILEAF\tui.py`). Runbook is now 3,771 lines.
+  `z:\BUDDILEAF\tui.py`), incl. a NOW PLAYING panel wired to the music cog.
+  Committed at 671d202 + a follow-up for the music panel.
 
 ## Now / Next / Later
 
@@ -37,6 +38,12 @@ this repo — the runbook writes every file inline.
 ### Next
 - [ ] Nothing outstanding for the console. Optional: run it against a real token
       once to eyeball the live event feed under load.
+
+### Done after first commit (671d202)
+- [x] NOW PLAYING sidebar panel — reads `Music.states[gid]` (current track, queue
+      length, volume, autoplay). Hidden unless the music cog is loaded and playing.
+      Multi-guild aware (shows up to 3). Verified: runbook block compiles, panel
+      shows/hides correctly against a stub Music cog.
 
 ### Later
 - [ ] Optional: a writable operator console (send-as-bot, !sync, !reload) behind a

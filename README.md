@@ -80,7 +80,7 @@ Everything runs on **free-tier models** via OpenRouter. Zero paid API keys requi
 | ⏳ **Countdown** | `/countdown raid 30` | Live-updating embed that edits itself every second |
 | 📊 **Polls** | `/poll "Best album?" Rumours Thriller` | Auto-reactions with 1️⃣2️⃣3️⃣, embed results |
 | 🔄 **Converter** | `/convert 100 c f` | km↔mi, kg↔lb, °C↔°F |
-| 🖥️ **Live Console** | `python tui.py` | Textual dashboard — live event feed, server tree, ping/guild/user/CPU stats, 12 themes, `ctrl+s` screenshot. Read-only. |
+| 🖥️ **Live Console** | `python tui.py` | Textual dashboard — live event feed, server tree, ping/guild/user/CPU stats, now-playing panel, 12 themes, `ctrl+s` screenshot. Read-only. |
 
 Music, AI chat, the AI server designer, and the Live Console are opt-in — picked in
 Step 00 / Sub-Steps 00c–00d. Weather, verification, reminders, and the utility commands

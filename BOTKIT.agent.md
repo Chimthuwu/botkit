@@ -3162,6 +3162,9 @@ Textual dashboard:
                 errors. Timestamped, colour-coded.
   • DASHBOARD — status, ping, guild/user/voice counts,
                 cog count, CPU/RAM (psutil).
+  • NOW PLAYING — current track, queue length, volume
+                per guild. Only shows when the music cog
+                is loaded and something is playing.
   • TREE      — every guild → category → channel, with
                 voice-channel members shown live.
 
@@ -3258,6 +3261,7 @@ class BotkitConsole(App):
         border: tall $primary 40%; border-title-color: $primary; border-title-style: bold;
     }
     #stats { height: auto; padding: 1 2; border-bottom: solid $primary 20%; }
+    #nowplaying { height: auto; padding: 1 2; border-bottom: solid $primary 20%; }
     #tree { height: 1fr; overflow-y: auto; padding: 0 1; background: $surface; }
 
     #console {
@@ -3294,6 +3298,7 @@ class BotkitConsole(App):
         with Container(id="body"):
             with Vertical(id="sidebar"):
                 yield Static(id="stats")
+                yield Static(id="nowplaying")
                 yield Tree("Servers", id="tree")
             yield RichLog(id="console", markup=True, wrap=True, max_lines=6000)
         yield Footer()
@@ -3314,6 +3319,7 @@ class BotkitConsole(App):
 
         self.query_one("#sidebar", Vertical).border_title = "  DASHBOARD  "
         self.query_one("#console", RichLog).border_title = "  CONSOLE  "
+        self.query_one("#nowplaying").display = False
         self.query_one("#tree", Tree).root.expand()
 
         console = self.query_one("#console", RichLog)
@@ -3374,6 +3380,38 @@ class BotkitConsole(App):
             except Exception:
                 pass
         self.query_one("#stats", Static).update("\n".join(lines))
+        self._render_nowplaying()
+
+    # ── Now-playing panel — reads the music cog's per-guild state ──────────
+    def _render_nowplaying(self) -> None:
+        panel = self.query_one("#nowplaying", Static)
+        cog = self.bot.get_cog("Music")
+        active = []
+        if cog is not None:
+            for gid, st in getattr(cog, "states", {}).items():
+                if getattr(st, "current", None) is None:
+                    continue
+                guild = self.bot.get_guild(gid)
+                active.append((guild.name if guild else str(gid), st))
+
+        if not active:
+            panel.display = False
+            return
+
+        rows = ["[b magenta]♪ NOW PLAYING[/b magenta]"]
+        for gname, st in active[:3]:
+            title = (st.current.title or "Unknown")
+            if len(title) > 30:
+                title = title[:29] + "…"
+            extras = f"{len(st.queue)} queued · vol {int(st.volume * 100)}%"
+            if getattr(st, "autoplay", False):
+                extras += " · auto"
+            if len(active) > 1:
+                rows.append(f"[dim]{gname[:24]}[/dim]")
+            rows.append(f"[white]{title}[/white]")
+            rows.append(f"[dim]{extras}[/dim]")
+        panel.update("\n".join(rows))
+        panel.display = True
 
     # ── Server tree ───────────────────────────────────────────────────────
     def _maybe_populate_tree(self) -> None:
@@ -3663,9 +3701,9 @@ Your Discord bot is alive and responding.
 
      🖥️  Live Console      python tui.py
                          Textual dashboard — event console, server
-                         tree, ping/guild/user/CPU stats, 12 themes,
-                         ctrl+s screenshot. Read-only. (skip unless
-                         Sub-Step 00d was Yes)
+                         tree, ping/guild/user/CPU stats, a now-playing
+                         panel, 12 themes, ctrl+s screenshot. Read-only.
+                         (skip unless Sub-Step 00d was Yes)
 
 ◇ FILES CREATED
 
