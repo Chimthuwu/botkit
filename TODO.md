@@ -55,12 +55,28 @@ this repo — the runbook writes every file inline.
 - [x] Runbook `cogs/reminders.py` docstring no longer claims on-disk persistence
       it doesn't implement
 - [x] TODO project summary "~3.3k lines" → "~3.8k lines"
+- [x] Runbook Step 04a + `cogs/music.py` docstring no longer promise a paginated
+      /queue with ◀ ▶ buttons, an `/effects` modal, or a frequency shift — none of
+      those ship (queue is capped at 10 + "…and N more"; `/effects` takes pitch and
+      tempo as slash params)
+- [x] Runbook Step 04 "loads for everyone" list now includes verification, and the
+      Lightweight instruction no longer tells the agent to remove an `openai` import
+      guard that `main.py` never had
 
 ### Later
 - [ ] Optional: a writable operator console (send-as-bot, !sync, !reload) behind a
       second opt-in — deferred; user chose read-only for now.
 
 ## Open questions / notes
+
+- **Music cog UX gaps (flagged, not fixed):** the Step 04a UX blurb used to promise
+  a paginated `/queue` (◀ ▶ buttons), an `/effects` modal, and a frequency shift.
+  None of those exist in the shipped code — the prose has been corrected to match,
+  but the *intent* is unmet. The UX directive in the runbook says long lists get
+  paginated, and `/queue` truncates at 10 with an "…and N more" line instead.
+  Building the paginated View is a feature addition (and can't be runtime-verified
+  without a live Discord token) — left for the user to decide: build it or keep it
+  dropped.
 
 - **Latent inconsistency (docstring fixed, behaviour still open):** `cogs/reminders.py`
   only does an in-process `asyncio.sleep` — nothing is written or reloaded, so

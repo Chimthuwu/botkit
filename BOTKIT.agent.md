@@ -780,7 +780,7 @@ and loads every feature cog.
 If the human picked A or B, the AI chat cog loads.
 If they picked A, the music cog loads.
 If they said Yes at Sub-Step 00c, the server designer cog loads too.
-Weather, reminders, and utilities load for everyone.
+Weather, reminders, utilities, and verification load for everyone.
 
 ◌ WRITING main.py...
 ```
@@ -877,7 +877,7 @@ if __name__ == "__main__":
 ```
 
 If the human picked **C — Lightweight** and said **No** at Sub-Step 00c, remove the
-`openai` import guard and both the `ai_chat` and `server_designer` load blocks — the file
+`ai_chat` and `server_designer` load blocks — the file
 still works either way, the try/except just skips what's not there. If they said **Yes**
 at Sub-Step 00c, keep the `server_designer` block even under Lightweight.
 
@@ -905,7 +905,7 @@ This is the largest cog. It handles:
   • /queue            — view and manage the queue
   • /volume           — set volume 0-200
   • /autoplay         — auto-queue related tracks
-  • /effects          — pitch, tempo, and frequency shift
+  • /effects          — pitch and tempo shift
   • Now Playing embed with progress bar
 
 It uses:
@@ -914,8 +914,8 @@ It uses:
   • asyncio    — manages the playback loop
 
   UX: 🎵 Spotify-green embeds, progress bars, queue
-      pagination with ◀ ▶ buttons, /effects modal,
-      ephemeral errors for missing VC / nothing playing.
+      capped at 10 entries + "…and N more", /effects
+      params, ephemeral errors for missing VC / no track.
 
 ◌ WRITING cogs/music.py...
 ```
@@ -931,11 +931,11 @@ Commands:
     /skip              Skip the current track
     /stop              Stop playback and clear the queue
     /pause / resume    Toggle playback
-    /queue             View the queue with page buttons
+    /queue             View the queue (10 shown, then "... and N more")
     /volume <0-200>    Set playback volume
     /autoplay          Toggle auto-queue related tracks
     /nowplaying        Show current track with progress bar
-    /effects           Set pitch / tempo / frequency
+    /effects           Set pitch / tempo
 """
 
 import asyncio
