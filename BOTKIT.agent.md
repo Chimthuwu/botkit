@@ -50,6 +50,9 @@ The project ends up with:
   before anything gets built.
 ✓ Optional Live Console — `python tui.py` gives a Textual dashboard with a live
   event feed, a server tree, and a stats sidebar, in place of the headless launcher.
+✓ Optional Polls add-on — `cogs/polls.py` swaps the reaction `/poll` for button
+  voting with one vote per person, a live tally, auto-close timers, `/poll_end` and
+  `/poll_results`, and a poll store that survives a restart (`data/polls.json`).
 ✓ Colour-coded, emoji-rich embeds on every response. No bare-text replies.
 ✓ Interactive panels with buttons and modals — slash commands, not text commands.
 ✓ Everything running against free-tier APIs. Zero paid keys required.
@@ -4046,6 +4049,7 @@ correctly you'll see:
        ✓ music
        ✓ ai_chat
        ✓ server_designer
+       ✓ polls
 
 ◌ RUNNING: python main.py
 
@@ -4079,6 +4083,18 @@ Run these in Discord, one at a time:
 
     /poll "Pizza or tacos?" Pizza Tacos Burrito
         → Should post a poll with three options and reactions.
+          (if Sub-Step 00e was Yes this is the polls cog instead —
+           buttons, not reactions; test it with the line below)
+
+    /poll "Pizza or tacos?" Pizza Tacos Burrito 60
+        → Should post a button poll with a live tally and a
+          "closes …" footer. Click an option: the tally updates
+          and you get an ephemeral confirmation. Click a different
+          option and your vote moves. Restart the bot — the buttons
+          still work (polls persist to data/polls.json).
+          Then try /poll_end <id> (creator or a Manage Messages
+          holder only) and /poll_results <id>.
+          (only if Sub-Step 00e was Yes)
 
     /play never gonna give you up
         → Should join VC and play audio.  (skip if Lightweight)
@@ -4176,6 +4192,15 @@ Your Discord bot is alive and responding.
      ⏳  Countdown        /countdown raid 30 @here
 
      📊  Polls            /poll "Best album?" Rumours Thriller
+                         Reaction poll, from the utilities cog.
+
+     🗳️  Polls (add-on)   /poll "Best album?" Rumours Thriller 30
+                         /poll_end <id>, /poll_results <id>
+                         Button voting — one vote per person, live
+                         tally, auto-close, persisted to
+                         data/polls.json.
+                         (skip unless Sub-Step 00e was Yes — it
+                          replaces the reaction /poll above)
 
      🔄  Unit Converter   /convert 100 c f
 
@@ -4196,6 +4221,8 @@ Your Discord bot is alive and responding.
      cogs/server_designer.py  AI-generated categories, channels & roles
      cogs/reminders.py     Timed reminder system
      cogs/utilities.py     Countdown, polls, unit converter
+     cogs/polls.py         Persistent button polls (opt-in, Sub-Step 00e) —
+                           state lives in data/polls.json
      .env                  Bot token + API keys
      .gitignore            Protects .env from commits
 

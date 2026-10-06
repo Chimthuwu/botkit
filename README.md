@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#-what-is-this"><img alt="Docs" src="https://img.shields.io/badge/docs-3,811_lines-5865F2?style=flat-square"></a>
+  <a href="#-what-is-this"><img alt="Docs" src="https://img.shields.io/badge/docs-4,316_lines-5865F2?style=flat-square"></a>
   <a href="#-file-index"><img alt="Files" src="https://img.shields.io/badge/files-1_runbook-5865F2?style=flat-square"></a>
   <a href="#-architecture"><img alt="Architecture" src="https://img.shields.io/badge/arch-LLM_driven-F05032?style=flat-square&logo=openai&logoColor=white"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
@@ -31,7 +31,7 @@
                    │  ┌─────────────────────────┐    │
                    │  │ STATUS :: READY          │    │
                    │  │ TOKEN  :: YOURS TO MAKE  │    │
-                   │  │ COGS   :: 7 PRODUCTION   │    │
+                   │  │ COGS   :: 8 PRODUCTION   │    │
                    │  │ MUSIC  :: READY TO ROCK  │    │
                    │  │ AI     :: FREE MODELS    │    │
                    │  └─────────────────────────┘    │
@@ -56,7 +56,7 @@ everything from scratch, one step at a time.
 
 | File | What It Builds |
 |---|---|
-| **`BOTKIT.agent.md`** | A complete Discord bot with music, weather, AI chat, an AI server designer, reminders, polls, countdown timers, unit converter, a verification gate, and an optional Textual dashboard for the running bot |
+| **`BOTKIT.agent.md`** | A complete Discord bot with music, weather, AI chat, an AI server designer, reminders, polls, countdown timers, unit converter, a verification gate, an optional Textual dashboard for the running bot, and an optional persistent button-poll cog |
 
 Everything runs on **free-tier models** via OpenRouter. Zero paid API keys required.
 
@@ -79,12 +79,14 @@ Everything runs on **free-tier models** via OpenRouter. Zero paid API keys requi
 | ⏰ **Reminders** | `/remind 10m grab laundry` | Human-readable durations, DM delivery |
 | ⏳ **Countdown** | `/countdown raid 30` | Live-updating embed that edits itself every second |
 | 📊 **Polls** | `/poll "Best album?" Rumours Thriller` | Auto-reactions with 1️⃣2️⃣3️⃣, embed results |
+| 🗳️ **Polls (add-on)** | `/poll … 30`, `/poll_end <id>`, `/poll_results <id>` | Button voting, one vote per person, live tally, auto-close, persisted to `data/polls.json` |
 | 🔄 **Converter** | `/convert 100 c f` | km↔mi, kg↔lb, °C↔°F |
 | 🖥️ **Live Console** | `python tui.py` | Textual dashboard — live event feed, server tree, ping/guild/user/CPU stats, now-playing panel, 12 themes, `ctrl+s` screenshot. Read-only. |
 
-Music, AI chat, the AI server designer, and the Live Console are opt-in — picked in
-Step 00 / Sub-Steps 00c–00d. Weather, verification, reminders, and the utility commands
-build for everyone.
+Music, AI chat, the AI server designer, the Live Console, and the full poll system are
+opt-in — picked in Step 00 / Sub-Steps 00c–00e. Weather, verification, reminders, and the
+remaining utility commands build for everyone. Turning the polls add-on on drops the
+reaction `/poll` from the utilities cog, so exactly one `/poll` ever exists.
 
 ---
 
@@ -121,6 +123,7 @@ build for everyone.
                     │  • cogs/server_designer                │
                     │  • cogs/reminders                      │
                     │  • cogs/utilities                      │
+                    │  • cogs/polls  (optional)              │
                     │  • cogs/verification                   │
                     │  • tui.py  (optional live console)     │
                     └────────────────────────────────────────┘
@@ -148,8 +151,8 @@ botkit/
 │
 ├── README.md                  ← You are here
 │
-└── BOTKIT.agent.md            ← Bot provisioning runbook (3,811 lines)
-    ├── Step 00 — Intent (bot type, name, location, server designer + console opt-ins)
+└── BOTKIT.agent.md            ← Bot provisioning runbook (4,316 lines)
+    ├── Step 00 — Intent (bot type, name, location, server designer / console / polls opt-ins)
     ├── Step 01 — Discord app creation (4 guided panels)
     ├── Step 02 — Dependencies (pip + ffmpeg)
     ├── Step 03 — Credential write (.env + .gitignore)
@@ -157,10 +160,11 @@ botkit/
     ├── Step 04a — Music cog (yt-dlp + ffmpeg)
     ├── Step 04b — Weather cog (Open-Meteo, free)
     ├── Step 04c — AI Chat cog (OpenRouter :free)
-    ├── Step 04d — Utilities (reminders, countdown, polls, converter)
+    ├── Step 04d — Utilities (reminders, countdown, converter — polls move to 04h when it's on)
     ├── Step 04e — Verification (chatbot gate + anti-scam)
     ├── Step 04f — AI Server Designer cog (OpenRouter :free)
     ├── Step 04g — Live Console (tui.py — Textual dashboard, opt-in)
+    ├── Step 04h — Polls cog (cogs/polls.py — button polls, opt-in)
     ├── Step 05 — First launch + feature verification
     └── Step 06 — System report
 ```
@@ -174,7 +178,7 @@ botkit/
 ```
 1. Open a terminal in an empty folder.
 2. Invoke an AI coding agent with BOTKIT.agent.md.
-3. Answer 5 questions the agent asks you.
+3. Answer 6 questions the agent asks you.
 4. Watch it write every file and guide you through setup.
 5. python main.py
 ```
@@ -217,7 +221,7 @@ have daily caps but rotate across 4+ providers.
 These aren't docs to read — they're runbooks to **execute**. An AI agent reads
 the `.agent.md` file and becomes a provisioning wizard: asking the right questions,
 creating the right files, collecting credentials safely, and running verification
-tests. The human answers 5 questions and pastes one token.
+tests. The human answers 6 questions and pastes one token.
 
 ---
 
@@ -245,6 +249,7 @@ tests. The human answers 5 questions and pastes one token.
   └─ Ask: what's its name?
   └─ Ask: want the AI server designer too? (Sub-Step 00c)
   └─ Ask: want the live terminal dashboard? (Sub-Step 00d)
+  └─ Ask: want the full poll system? (Sub-Step 00e)
 
 ✦ STEP 01 — DISCORD SETUP
   └─ Panel 1: Create app (link)
@@ -264,12 +269,13 @@ tests. The human answers 5 questions and pastes one token.
 ✦ STEP 04 — BOT SKELETON
   └─ main.py written inline
 
-✦ STEPS 04a–04g — COGS + CONSOLE
+✦ STEPS 04a–04h — COGS + CONSOLE + POLLS
   └─ Each cog written inline as a complete file
   └─ Each cog built to the UX Directive
   └─ Each cog tested in Step 05
   └─ 04f (AI server designer) skipped unless opted into at Sub-Step 00c
   └─ 04g (tui.py live console) skipped unless opted into at Sub-Step 00d
+  └─ 04h (polls cog) skipped unless opted into at Sub-Step 00e
 
 ✦ STEP 05 — FIRST LAUNCH
   └─ python main.py

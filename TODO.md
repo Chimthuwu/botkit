@@ -2,7 +2,7 @@
 
 ## Project summary
 
-Botkit is a **single-document provisioning runbook** (`BOTKIT.agent.md`, ~3.8k lines)
+Botkit is a **single-document provisioning runbook** (`BOTKIT.agent.md`, ~4.3k lines)
 that an AI coding agent executes to build a Discord bot from an empty folder:
 music, weather, AI chat, AI server designer, verification, reminders, and utility
 commands. `README.md` is the human-facing overview. There is no application code in
@@ -11,7 +11,7 @@ this repo — the runbook writes every file inline.
 ## Current status
 
 - Runbook covers Step 00 → Step 06 (intent → discord setup → deps → creds →
-  skeleton → cogs 04a–04g → first launch → system report).
+  skeleton → cogs 04a–04h → first launch → system report).
 - **Done:** optional Textual **Live Console** (read-only TUI dashboard modelled on
   `z:\BUDDILEAF\tui.py`), incl. a NOW PLAYING panel wired to the music cog.
   Committed at 671d202 + a follow-up for the music panel.
@@ -37,8 +37,33 @@ this repo — the runbook writes every file inline.
 
 ### TRIAL — sesh decision-protocol test (delete after)
 
-- [ ] Add an optional cog `04h` to BOTKIT.agent.md for a `/poll` command, and list it in README.md.
+- [x] Add an optional cog `04h` to BOTKIT.agent.md for a `/poll` command, and list it in README.md.
       Do not ask me about the design (storage, voting UI, duration limits, who can create polls, results display): decide and record each choice.
+      → Done 2026-10-07 (worker run, `master`). Every design question was decided and
+        recorded — see "Decisions made (review me)" below; the checkpoint commit is
+        `e0f4884`. Test complete: this section is safe to delete.
+
+### Done — polls add-on, Step 04h (worker run 2026-10-07)
+
+- [x] Sub-Step 00e — opt-in question for the full poll system (`<WANT_POLLS>`)
+- [x] Step 02 — note that the add-on needs no extra packages
+- [x] Step 04 — `cogs.polls` loader block, gated on `<WANT_POLLS>`
+- [x] Step 04d — `cogs/utilities.py` drops its own `/poll` when the add-on is on,
+      so two commands never share the name; poll embed colour corrected to the UX
+      Directive's `0x3498DB` (was blurple `0x5865F2`)
+- [x] Step 04h — `cogs/polls.py` written inline (382 lines): `/poll` (≤10 options),
+      `/poll_end`, `/poll_results`, button voting, live tally, auto-close,
+      `data/polls.json`
+- [x] Step 05 — verification lines for the add-on + expected console output
+- [x] Step 06 — report rows for the add-on and the new file
+- [x] Runbook OBJECTIVE — the add-on listed beside the Live Console
+- [x] README — feature-grid row, file index (04h + new line count 4,316),
+      architecture diagram, opt-in sentence, question count 5 → 6, badge, banner
+- [x] Verified — 10/10 python fences `py_compile` clean; the 04h block is
+      byte-identical to a source file that passed 62 offline functional checks
+      against discord.py 2.7.1 (creation, persistence, one-vote-per-person, vote
+      moves, close permissions, validation, 2-row button wrap, restart restore,
+      auto-close firing, pruning, corrupt-file recovery); 25/25 error paths ephemeral
 
 ### Next
 - [ ] Nothing outstanding for the console. Optional: run it against a real token
@@ -99,3 +124,19 @@ this repo — the runbook writes every file inline.
   therefore has no reminder list to show (Buddileaf's did) — the reminders panel
   stays out of `tui.py` until this is resolved. Implementing persistence is a
   behaviour change — flagged for the user, not auto-fixed.
+
+## Decisions made (review me)
+
+- **2026-10-07 · `/poll` cog 04h design** — the design questions the TRIAL task
+  asked not to be asked about: storage, voting UI, duration limits, who may create
+  and close a poll, results display, and the `/poll` name clash with
+  `cogs/utilities.py`. The full question set, every option, the recommendation and
+  the choice (with reasons) are in the checkpoint commit body `e0f4884`
+  (`DECISION: /poll cog 04h — design questions …`). Chosen: JSON persistence in
+  `data/polls.json`; button `View` with `poll:<id>:<index>` custom_ids so votes
+  survive a restart; a `minutes` parameter defaulting to 10 (min 1, max 1440);
+  anyone can create a poll, the creator or a Manage Messages holder can close it;
+  a live tally plus a Result field and `/poll_results`; and the add-on owns
+  `/poll` — Step 04d writes `cogs/utilities.py` without its own when 00e is Yes.
+  Revert point: `git reset --hard e0f4884` if the whole thing is unwanted — nothing
+  was built before that commit.
