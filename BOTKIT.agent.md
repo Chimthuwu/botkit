@@ -369,6 +369,38 @@ Record the answer as `<WANT_CONSOLE>`. If **A**, Step 02 installs `textual` and
 `psutil`, and Step 04g writes `tui.py`. If **B**, skip Step 04g entirely and don't
 install those packages — nothing else in the build depends on them.
 
+─────── ◈ ───────
+
+### ✦ SUB-STEP 00e — POLLS (OPTIONAL ADD-ON)
+
+◇ Ask whether they want the full poll system
+
+```
+╭──────────────────────────────────────────────────╮
+│ 🗳️  WANT THE FULL POLL SYSTEM TOO?
+╰──────────────────────────────────────────────────╯
+
+  Adds cogs/polls.py — a real poll command. Button
+  voting (one vote per person, click again to change
+  it), a live tally with percentage bars, an
+  auto-close timer, /poll_end to close one early and
+  /poll_results to re-post a tally. Polls are saved
+  to data/polls.json and survive a restart.
+
+  It takes over /poll from the utilities cog — the
+  simple reaction version is dropped when this is on.
+
+  【 A 】  ✅ Yes — add it
+  【 B 】  ❌ No — keep the simple reaction /poll
+
+  › Reply with a letter.
+```
+
+Record the answer as `<WANT_POLLS>`. If **A**, Step 04h writes `cogs/polls.py`, the
+Step 04 loader loads it, and Step 04d writes `cogs/utilities.py` **without** its own
+`/poll` command — two slash commands can't share a name. If **B**, skip Step 04h
+entirely and keep the reaction poll. No extra packages either way.
+
 ✦ ───────── ◇ ───────── ✦
 
 ## ✦ STEP 01 — DISCORD SETUP
@@ -515,6 +547,9 @@ psutil — these power `tui.py` and nothing else:
 ```bash
 pip install "textual>=0.86" psutil
 ```
+
+The Polls add-on (Sub-Step 00e) needs no extra packages — `cogs/polls.py` uses
+`discord.py` and the standard library only.
 
 If the human picked **A — Full house**, also check for `ffmpeg`:
 
@@ -780,6 +815,8 @@ and loads every feature cog.
 If the human picked A or B, the AI chat cog loads.
 If they picked A, the music cog loads.
 If they said Yes at Sub-Step 00c, the server designer cog loads too.
+If they said Yes at Sub-Step 00e, the polls cog loads too — and it takes over
+/poll from the utilities cog.
 Weather, reminders, utilities, and verification load for everyone.
 
 ◌ WRITING main.py...
@@ -858,6 +895,13 @@ async def load_cogs():
     except Exception as e:
         print(f"   ⚠ server_designer cog failed to load: {e}")
 
+    # ── POLLS (opt-in at Sub-Step 00e — owns /poll) ──
+    try:
+        await bot.load_extension("cogs.polls")
+        print("   ✓ polls")
+    except Exception as e:
+        print(f"   ⚠ polls cog failed to load: {e}")
+
 # ── Start ──────────────────────────────────────────────────
 async def main():
     async with bot:
@@ -880,6 +924,9 @@ If the human picked **C — Lightweight** and said **No** at Sub-Step 00c, remov
 `ai_chat` and `server_designer` load blocks — the file
 still works either way, the try/except just skips what's not there. If they said **Yes**
 at Sub-Step 00c, keep the `server_designer` block even under Lightweight.
+
+If they said **No** at Sub-Step 00e, remove the `polls` load block as well — the block
+is controlled by `<WANT_POLLS>` alone and is independent of the A/B/C answer.
 
 ### Create the cogs directory
 
@@ -1738,6 +1785,12 @@ Three small cogs:
 ◌ WRITING...
 ```
 
+If the human said **Yes** at Sub-Step 00e, write `cogs/utilities.py` **without** its
+`# ── /poll ──` command — Step 04h's `cogs/polls.py` takes over `/poll` with a richer
+version, and two slash commands can't share a name (Discord rejects the second one at
+sync). Skip that block and drop `/poll` from the module docstring; the poll line in the
+blurb above no longer applies either. Everything else in this file is unchanged.
+
 ### `cogs/reminders.py`
 
 ```python
@@ -1948,7 +2001,7 @@ class Utilities(commands.Cog):
             description="\n".join(
                 f"{emojis[i]} **{opt}**" for i, opt in enumerate(options)
             ),
-            colour=0x5865F2,
+            colour=0x3498DB,
         )
         embed.set_footer(text=f"Poll by {interaction.user.display_name}")
 
@@ -3548,6 +3601,431 @@ Note the two behaviours the console relies on and why they're safe:
 If the cog-load checkmarks from `main.py` flash on screen for a moment before the
 dashboard paints, that's expected — `load_cogs()` prints to stdout before Textual
 takes the screen. Nothing is wrong.
+
+✦ ───────── ◇ ───────── ✦
+
+## ✦ STEP 04h — THE POLLS COG
+
+◇ Build `cogs/polls.py` — persistent button polls
+
+Skip this step entirely if the human said **No** at Sub-Step 00e. When this cog is
+built it **owns `/poll`** — Step 04d leaves that command out of `cogs/utilities.py`.
+
+```
+◇ BUILDING THE POLLS COG
+
+cogs/polls.py is the full poll system:
+
+  • /poll <question> <option1> <option2> … [minutes]
+    Up to 10 options — two rows of five buttons.
+  • One vote per person: clicking another option
+    moves your vote.
+  • Live tally — percentage, bar and count, edited
+    into the embed on every vote.
+  • Auto-closes after <minutes> (default 10, max
+    1440). The creator or a moderator can close one
+    early with /poll_end; /poll_results re-posts a
+    tally.
+  • Saved to data/polls.json, so polls and their
+    buttons survive a restart.
+
+  UX: 🗳️ Blue (0x3498DB) embed, secondary buttons
+      labelled 1️⃣2️⃣…🔟, ephemeral vote confirmations
+      and errors, relative "closes in …" footer.
+
+◌ WRITING cogs/polls.py...
+```
+
+Write the file:
+
+```python
+"""
+cogs/polls.py — Persistent, button-driven polls.  (OPTIONAL ADD-ON — Sub-Step 00e)
+
+Commands:
+    /poll <question> <option1> <option2> [option3 … option10] [minutes]
+    /poll_end <poll_id>       Close one of your polls early
+    /poll_results <poll_id>   Re-post a poll's tally
+
+Polls live in data/polls.json and are reloaded on startup, so a poll — and its
+buttons — keep working across a restart. Anyone can create a poll; the creator
+or anyone with Manage Messages can close one early. One vote per person:
+clicking a second option moves your vote. Polls close themselves after
+<minutes> (default 10, max 1440).
+"""
+
+import asyncio
+import json
+import os
+import random
+import time
+from datetime import datetime, timezone
+from typing import Dict, List, Optional
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+POLLS_FILE = "data/polls.json"
+
+POLL_COLOUR = 0x3498DB                     # UX Directive: "Polls: 0x3498DB"
+EMOJIS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣",
+          "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
+MAX_OPTIONS = 10                           # two button rows of five
+MIN_MINUTES, MAX_MINUTES, DEFAULT_MINUTES = 1, 1440, 10
+LABEL_LIMIT, QUESTION_LIMIT = 80, 256      # Discord's button-label / embed-title caps
+KEEP_CLOSED_DAYS = 7                       # prune closed polls older than this
+
+
+# ── Storage ───────────────────────────────────────────────────────────────────
+def _load() -> Dict[str, dict]:
+    """Read data/polls.json. A missing or corrupt file is an empty poll list."""
+    try:
+        with open(POLLS_FILE, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _tally(poll: dict) -> List[int]:
+    """Vote count per option, ignoring any out-of-range leftover."""
+    counts = [0] * len(poll["options"])
+    for choice in poll["votes"].values():
+        if isinstance(choice, int) and 0 <= choice < len(counts):
+            counts[choice] += 1
+    return counts
+
+
+def _render(poll: dict) -> discord.Embed:
+    """The poll embed — live tally while open, a Result field once closed."""
+    counts = _tally(poll)
+    total = sum(counts)
+    blocks = []
+    for index, option in enumerate(poll["options"]):
+        count = counts[index]
+        percent = round(count * 100 / total) if total else 0
+        filled = round(percent / 10)
+        bar = "█" * filled + "░" * (10 - filled)
+        blocks.append(
+            f"{EMOJIS[index]} **{option}**\n"
+            f"`{bar}` {percent}% · {count} vote{'s' if count != 1 else ''}"
+        )
+
+    embed = discord.Embed(
+        title=f"📊 {poll['question']}",
+        description="\n\n".join(blocks),
+        colour=POLL_COLOUR,
+        timestamp=datetime.fromtimestamp(poll["created_at"], tz=timezone.utc),
+    )
+
+    if poll["closed"]:
+        leaders = [i for i, c in enumerate(counts) if c == max(counts)] if total else []
+        if not leaders:
+            verdict = "No votes were cast."
+        elif len(leaders) == 1:
+            verdict = f"🏆 **{poll['options'][leaders[0]]}** wins with {counts[leaders[0]]} vote(s)."
+        else:
+            verdict = "🤝 Tie: " + ", ".join(f"**{poll['options'][i]}**" for i in leaders)
+        embed.add_field(name="Result", value=verdict, inline=False)
+        embed.set_footer(
+            text=f"Poll #{poll['id']} · closed · {total} vote{'s' if total != 1 else ''}"
+        )
+    else:
+        closes = discord.utils.format_dt(datetime.fromtimestamp(poll["closes_at"]), "R")
+        embed.set_footer(text=f"Poll #{poll['id']} · one vote each · closes {closes}")
+
+    return embed
+
+
+# ── Buttons ───────────────────────────────────────────────────────────────────
+class _VoteButton(discord.ui.Button):
+    """One option button. The custom_id is stable, so it survives a restart."""
+
+    def __init__(self, cog: "Polls", poll_id: str, index: int, option: str):
+        super().__init__(
+            style=discord.ButtonStyle.secondary,
+            label=option,
+            emoji=EMOJIS[index],
+            custom_id=f"poll:{poll_id}:{index}",
+        )
+        self.cog = cog
+        self.poll_id = poll_id
+        self.index = index
+
+    async def callback(self, interaction: discord.Interaction):
+        await self.cog.register_vote(interaction, self.poll_id, self.index)
+
+
+class PollView(discord.ui.View):
+    """The button row for one poll — rebuilt from storage on every startup."""
+
+    def __init__(self, cog: "Polls", poll: dict):
+        super().__init__(timeout=None)          # persistent view: no timeout
+        for index, option in enumerate(poll["options"]):
+            self.add_item(_VoteButton(cog, poll["id"], index, option))
+
+
+# ── The cog ───────────────────────────────────────────────────────────────────
+class Polls(commands.Cog):
+    """Persistent button polls with a live tally."""
+
+    def __init__(self, bot: commands.Bot):
+        self.bot = bot
+        self.polls: Dict[str, dict] = _load()
+        self.views: Dict[str, PollView] = {}
+        self.timers: Dict[str, asyncio.Task] = {}
+        self._prune()
+
+    async def cog_load(self):
+        """Re-attach views and auto-close timers for polls left open last run."""
+        for poll_id, poll in list(self.polls.items()):
+            if poll["closed"]:
+                continue
+            view = PollView(self, poll)
+            self.views[poll_id] = view
+            self.bot.add_view(view)
+            self._schedule(poll)
+        if self.views:
+            print(f"   ↻ restored {len(self.views)} open poll(s)")
+
+    def cog_unload(self):
+        for task in self.timers.values():
+            task.cancel()
+        self.timers.clear()
+
+    # ── Storage helpers ────────────────────────────────────
+    def _save(self):
+        """Atomic write — a crash mid-save never truncates the poll list."""
+        os.makedirs("data", exist_ok=True)
+        tmp = POLLS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(self.polls, fh, indent=2, sort_keys=True)
+        os.replace(tmp, POLLS_FILE)
+
+    def _prune(self):
+        """Forget closed polls older than KEEP_CLOSED_DAYS so the file stays small."""
+        cutoff = time.time() - KEEP_CLOSED_DAYS * 86400
+        stale = [pid for pid, p in self.polls.items()
+                 if p.get("closed") and p.get("closes_at", 0) < cutoff]
+        for pid in stale:
+            self.polls.pop(pid, None)
+        if stale:
+            self._save()
+
+    def _new_id(self) -> str:
+        """A short, readable, unique poll id — shown in the embed footer."""
+        while True:
+            poll_id = str(random.randint(1000, 9999))
+            if poll_id not in self.polls:
+                return poll_id
+
+    def _schedule(self, poll: dict):
+        """Queue this poll's auto-close on the running loop."""
+        remaining = max(poll["closes_at"] - time.time(), 0)
+        self.timers[poll["id"]] = asyncio.create_task(self._auto_close(poll["id"], remaining))
+
+    async def _auto_close(self, poll_id: str, seconds: float):
+        try:
+            await asyncio.sleep(seconds)
+        except asyncio.CancelledError:
+            return
+        await self.close_poll(poll_id)
+
+    async def _edit_message(self, poll: dict, embed: discord.Embed,
+                            view: Optional[discord.ui.View]):
+        """Best-effort edit of the original poll message — it may be deleted."""
+        channel = self.bot.get_channel(poll["channel_id"])
+        if channel is None:
+            try:
+                channel = await self.bot.fetch_channel(poll["channel_id"])
+            except discord.HTTPException:
+                return
+        try:
+            message = await channel.fetch_message(poll["message_id"])
+            await message.edit(embed=embed, view=view)
+        except discord.HTTPException:
+            return
+
+    async def close_poll(self, poll_id: str) -> Optional[discord.Embed]:
+        """Mark a poll closed, save it, and swap the live embed for the result."""
+        poll = self.polls.get(poll_id)
+        if poll is None or poll["closed"]:
+            return None
+        poll["closed"] = True
+        self._save()
+        self.views.pop(poll_id, None)
+        embed = _render(poll)
+        await self._edit_message(poll, embed, view=None)
+        return embed
+
+    @staticmethod
+    def _may_close(interaction: discord.Interaction, poll: dict) -> bool:
+        """The creator, or anyone with Manage Messages, can end a poll early."""
+        if interaction.user.id == poll["author_id"]:
+            return True
+        perms = interaction.permissions
+        return bool(perms and perms.manage_messages)
+
+    # ── Voting ─────────────────────────────────────────────
+    async def register_vote(self, interaction: discord.Interaction, poll_id: str, index: int):
+        """Count a button press — one vote per person, re-clicking moves it."""
+        poll = self.polls.get(poll_id)
+        if poll is None or poll["closed"]:
+            return await interaction.response.send_message(
+                "❌ That poll has closed.", ephemeral=True
+            )
+
+        option = poll["options"][index]
+        user_id = str(interaction.user.id)
+        if poll["votes"].get(user_id) == index:
+            return await interaction.response.send_message(
+                f"🗳️ You're already counted for **{option}**.", ephemeral=True
+            )
+
+        poll["votes"][user_id] = index
+        self._save()
+
+        try:
+            await interaction.response.send_message(
+                f"🗳️ Vote counted: **{option}** — click another option to change it.",
+                ephemeral=True,
+            )
+        except discord.HTTPException:
+            pass
+
+        view = self.views.get(poll_id) or PollView(self, poll)
+        self.views[poll_id] = view
+        await self._edit_message(poll, _render(poll), view=view)
+
+    # ── /poll ──────────────────────────────────────────────
+    @app_commands.command(name="poll", description="📊 Start a button poll")
+    @app_commands.describe(
+        question="The poll question",
+        option1="First option",
+        option2="Second option",
+        option3="Third option (optional)",
+        option4="Fourth option (optional)",
+        option5="Fifth option (optional)",
+        option6="Sixth option (optional)",
+        option7="Seventh option (optional)",
+        option8="Eighth option (optional)",
+        option9="Ninth option (optional)",
+        option10="Tenth option (optional)",
+        minutes="Minutes until it closes automatically (default 10, max 1440)",
+    )
+    async def poll(
+        self,
+        interaction: discord.Interaction,
+        question: str,
+        option1: str,
+        option2: str,
+        option3: Optional[str] = None,
+        option4: Optional[str] = None,
+        option5: Optional[str] = None,
+        option6: Optional[str] = None,
+        option7: Optional[str] = None,
+        option8: Optional[str] = None,
+        option9: Optional[str] = None,
+        option10: Optional[str] = None,
+        minutes: Optional[int] = None,
+    ):
+        options = [o.strip() for o in (option1, option2, option3, option4, option5,
+                                       option6, option7, option8, option9, option10)
+                   if o and o.strip()][:MAX_OPTIONS]
+        question = question.strip()
+
+        if len(question) > QUESTION_LIMIT:
+            return await interaction.response.send_message(
+                f"❌ Questions are capped at {QUESTION_LIMIT} characters.", ephemeral=True
+            )
+        for option in options:
+            if len(option) > LABEL_LIMIT:
+                return await interaction.response.send_message(
+                    f"❌ `{option[:LABEL_LIMIT]}…` is over the {LABEL_LIMIT}-character "
+                    "button limit.", ephemeral=True
+                )
+        if len(set(options)) != len(options):
+            return await interaction.response.send_message(
+                "❌ Two options are identical — give every option a distinct label.",
+                ephemeral=True,
+            )
+
+        duration = DEFAULT_MINUTES if minutes is None else minutes
+        if not MIN_MINUTES <= duration <= MAX_MINUTES:
+            return await interaction.response.send_message(
+                f"❌ Duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes.",
+                ephemeral=True,
+            )
+
+        now = time.time()
+        poll = {
+            "id": self._new_id(),
+            "question": question,
+            "options": options,
+            "votes": {},
+            "author_id": interaction.user.id,
+            "channel_id": interaction.channel_id,
+            "message_id": 0,
+            "created_at": now,
+            "closes_at": now + duration * 60,
+            "closed": False,
+        }
+
+        view = PollView(self, poll)
+        await interaction.response.send_message(embed=_render(poll), view=view)
+        message = await interaction.original_response()
+        poll["message_id"] = message.id
+
+        self.polls[poll["id"]] = poll
+        self.views[poll["id"]] = view
+        self.bot.add_view(view)
+        self._save()
+        self._schedule(poll)
+
+    # ── /poll_end ──────────────────────────────────────────
+    @app_commands.command(name="poll_end", description="🔒 Close one of your polls early")
+    @app_commands.describe(poll_id="The poll id from the poll's footer (e.g. 4821)")
+    async def poll_end(self, interaction: discord.Interaction, poll_id: str):
+        poll = self.polls.get(poll_id.strip())
+        if poll is None:
+            return await interaction.response.send_message(
+                "❌ No poll with that id. It may have been pruned.", ephemeral=True
+            )
+        if poll["closed"]:
+            return await interaction.response.send_message(
+                f"❌ Poll #{poll['id']} is already closed.", ephemeral=True
+            )
+        if not self._may_close(interaction, poll):
+            return await interaction.response.send_message(
+                "❌ Only the poll's creator or a moderator (Manage Messages) can close it.",
+                ephemeral=True,
+            )
+
+        await interaction.response.send_message(
+            f"🔒 Closing poll #{poll['id']}…", ephemeral=True
+        )
+        await self.close_poll(poll["id"])
+
+    # ── /poll_results ──────────────────────────────────────
+    @app_commands.command(name="poll_results", description="📈 Show a poll's tally")
+    @app_commands.describe(poll_id="The poll id from the poll's footer (e.g. 4821)")
+    async def poll_results(self, interaction: discord.Interaction, poll_id: str):
+        poll = self.polls.get(poll_id.strip())
+        if poll is None:
+            return await interaction.response.send_message(
+                "❌ No poll with that id. It may have been pruned.", ephemeral=True
+            )
+        await interaction.response.send_message(embed=_render(poll))
+
+
+async def setup(bot: commands.Bot):
+    await bot.add_cog(Polls(bot))
+```
+
+```
+✓ cogs/polls.py written.
+```
 
 ✦ ───────── ◇ ───────── ✦
 
