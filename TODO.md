@@ -62,6 +62,14 @@ this repo — the runbook writes every file inline.
 - [x] Runbook Step 04 "loads for everyone" list now includes verification, and the
       Lightweight instruction no longer tells the agent to remove an `openai` import
       guard that `main.py` never had
+- [x] INVARIANT FIX — 5 error paths in the shipped code sent failures publicly,
+      contradicting the runbook's own INVARIANTS and the README's "ephemeral errors"
+      rule: music `/play` (2), weather `/weather` (2), utilities `/convert` (1).
+      All now pass `ephemeral=True`. Verified by re-scanning every `.send()` call in
+      the runbook's 9 python blocks: only the 5 success/status messages (Skipped,
+      Stopped, Paused, Resumed, Effects updated) and one `message.channel.send` in
+      the private verification channel remain public — correct, and the latter can't
+      be ephemeral. README badge bumped 3,809 → 3,811 for the 2 added lines.
 
 ### Later
 - [ ] Optional: a writable operator console (send-as-bot, !sync, !reload) behind a

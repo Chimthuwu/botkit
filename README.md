@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#-what-is-this"><img alt="Docs" src="https://img.shields.io/badge/docs-3,809_lines-5865F2?style=flat-square"></a>
+  <a href="#-what-is-this"><img alt="Docs" src="https://img.shields.io/badge/docs-3,811_lines-5865F2?style=flat-square"></a>
   <a href="#-file-index"><img alt="Files" src="https://img.shields.io/badge/files-1_runbook-5865F2?style=flat-square"></a>
   <a href="#-architecture"><img alt="Architecture" src="https://img.shields.io/badge/arch-LLM_driven-F05032?style=flat-square&logo=openai&logoColor=white"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
@@ -148,7 +148,7 @@ botkit/
 │
 ├── README.md                  ← You are here
 │
-└── BOTKIT.agent.md            ← Bot provisioning runbook (3,809 lines)
+└── BOTKIT.agent.md            ← Bot provisioning runbook (3,811 lines)
     ├── Step 00 — Intent (bot type, name, location, server designer + console opt-ins)
     ├── Step 01 — Discord app creation (4 guided panels)
     ├── Step 02 — Dependencies (pip + ffmpeg)

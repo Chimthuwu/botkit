@@ -1132,12 +1132,12 @@ class Music(commands.Cog):
 
         info = await self._extract_info(query)
         if not info:
-            return await interaction.followup.send("❌ Could not find that song.")
+            return await interaction.followup.send("❌ Could not find that song.", ephemeral=True)
 
         # yt-dlp returns a list for search results, single dict for direct URLs
         entries = info.get("entries", [info])
         if not entries:
-            return await interaction.followup.send("❌ No results.")
+            return await interaction.followup.send("❌ No results.", ephemeral=True)
 
         entry = entries[0]
         track = Track(entry, interaction.user)
@@ -1441,7 +1441,7 @@ class Weather(commands.Cog):
                 results = geo.get("results")
                 if not results:
                     return await interaction.followup.send(
-                        f"❌ Could not find: **{location}**"
+                        f"❌ Could not find: **{location}**", ephemeral=True
                     )
 
                 r = results[0]
@@ -1482,7 +1482,7 @@ class Weather(commands.Cog):
 
         except Exception as e:
             print(f"[Weather] Error: {e}")
-            await interaction.followup.send("❌ Could not fetch weather data. Try again.")
+            await interaction.followup.send("❌ Could not fetch weather data. Try again.", ephemeral=True)
 
 
 async def setup(bot: commands.Bot):
@@ -1993,7 +1993,9 @@ class Utilities(commands.Cog):
             result = round(value / 2.20462, 2)
             msg = f"⚖️ {value} lb = **{result} kg**"
         else:
-            msg = "❌ Unknown conversion. Supported: c/f, km/mi, kg/lb."
+            return await interaction.response.send_message(
+                "❌ Unknown conversion. Supported: c/f, km/mi, kg/lb.", ephemeral=True
+            )
 
         await interaction.response.send_message(msg)
 
