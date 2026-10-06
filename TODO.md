@@ -35,6 +35,11 @@ this repo — the runbook writes every file inline.
       `App.run_test()` mounts, all 12 themes resolve, actions + listeners fire.
       Preview SVG rendered.
 
+### TRIAL — sesh decision-protocol test (delete after)
+
+- [ ] Add an optional cog `04h` to BOTKIT.agent.md for a `/poll` command, and list it in README.md.
+      Do not ask me about the design (storage, voting UI, duration limits, who can create polls, results display): decide and record each choice.
+
 ### Next
 - [ ] Nothing outstanding for the console. Optional: run it against a real token
       once to eyeball the live event feed under load.
