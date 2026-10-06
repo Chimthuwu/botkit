@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="#-what-is-this"><img alt="Docs" src="https://img.shields.io/badge/docs-4,316_lines-5865F2?style=flat-square"></a>
-  <a href="#-file-index"><img alt="Files" src="https://img.shields.io/badge/files-1_runbook-5865F2?style=flat-square"></a>
+  <a href="#-what-is-this"><img alt="Docs" src="https://img.shields.io/badge/docs-4,317_lines-5865F2?style=flat-square"></a>
+  <a href="#-file-index"><img alt="Files" src="https://img.shields.io/badge/files-1_runbook_and_1_checker-5865F2?style=flat-square"></a>
   <a href="#-architecture"><img alt="Architecture" src="https://img.shields.io/badge/arch-LLM_driven-F05032?style=flat-square&logo=openai&logoColor=white"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
   <a href="#-quick-start"><img alt="Quick Start" src="https://img.shields.io/badge/start-60_seconds-22C55E?style=flat-square"></a>
@@ -151,7 +151,9 @@ botkit/
 │
 ├── README.md                  ← You are here
 │
-└── BOTKIT.agent.md            ← Bot provisioning runbook (4,316 lines)
+├── tools/check_runbook.py     ← Self-check: compiles every fence, guards the badge
+│
+└── BOTKIT.agent.md            ← Bot provisioning runbook (4,317 lines)
     ├── Step 00 — Intent (bot type, name, location, server designer / console / polls opt-ins)
     ├── Step 01 — Discord app creation (4 guided panels)
     ├── Step 02 — Dependencies (pip + ffmpeg)
@@ -222,6 +224,20 @@ These aren't docs to read — they're runbooks to **execute**. An AI agent reads
 the `.agent.md` file and becomes a provisioning wizard: asking the right questions,
 creating the right files, collecting credentials safely, and running verification
 tests. The human answers 6 questions and pastes one token.
+
+### Checking the runbook
+
+The runbook *is* the product — a typo in it ships a typo into the bot, so run the
+self-check before committing a change to `BOTKIT.agent.md`:
+
+```bash
+python tools/check_runbook.py
+```
+
+It compiles every `python` block, flags any error path that isn't `ephemeral=True`,
+compares this README's line-count claims against the real file, and checks that every
+`load_extension()` has a block that writes that cog. Exit code 0 = clean. Stdlib only,
+no network.
 
 ---
 

@@ -125,6 +125,54 @@ this repo — the runbook writes every file inline.
   stays out of `tui.py` until this is resolved. Implementing persistence is a
   behaviour change — flagged for the user, not auto-fixed.
 
+### Done — discovery pass (worker run 2026-10-07)
+
+- [x] **Fixed a malformed fence at the top of `BOTKIT.agent.md`** — the title panel had
+      no opening fence (missing since the initial commit, `a2e8204`), so CommonMark
+      paired its closing fence with the next one and swallowed the Audience paragraph
+      plus 16 `##` headings into a code block — they never rendered as headings. One
+      added line restores all 38 headings. Found by the new checker.
+- [x] **Added `tools/check_runbook.py`** — the repo's first self-check: compiles every
+      python fence, flags error paths that aren't `ephemeral=True`, compares the
+      README's line-count claims against the real file, checks every
+      `load_extension()` has a block that writes that cog, and catches a deleted
+      closing fence (detected as a block swallowing a `##` heading). Verified against
+      7 seeded defects — all 7 caught — and 0 problems on the clean runbook.
+
+## Inbox (agent-proposed)
+
+- [ ] **Password mode arms with a documented default (`VerifyMe`)** [P2] [security] [size:S]
+      Why: `cfg.get("password", "VerifyMe")` appears in both the dashboard and the
+      `on_message` gate, so switching `/verifystyle` to password without opening the
+      modal leaves a password that anyone who has read this runbook knows guarding the
+      server.
+      Done when: with no password saved, password mode either refuses with an ephemeral
+      "set a password first" or generates a random one and shows it once to the admin.
+      Hints: `VerifyDashboard.__init__` (~line 2218) and `on_message` (~line 2533);
+      `SetPasswordModal` already exists.
+- [ ] **AI-chat config panel uses `0x00FF00`, outside the UX palette** [P3] [cosmetic] [size:S]
+      Why: the directive assigns AI Chat `0x9B59B6`/`0x3498DB` and Success `0x22C55E`;
+      pure green is the only colour in the runbook that matches no palette entry (the
+      utilities `/poll` blurple was corrected in this run's 04h work).
+      Done when: `/aichat` uses a palette colour and `0x00FF00` is gone.
+      Hints: `cogs/ai_chat.py` config panel, ~line 1713.
+- [ ] **Step 02 installs unpinned while the shipped code needs discord.py 2.x and openai 1.x** [P3] [dependencies] [size:S]
+      Why: `pip install discord.py python-dotenv yt-dlp aiohttp openai` has no version
+      floors, but the code uses `app_commands`/`discord.ui` (2.0+) and `AsyncOpenAI`
+      (1.0+); only `textual` is floored. A stale environment fails at import with a
+      confusing traceback.
+      Done when: the Step 02 panel and command name floors (`discord.py>=2.4`,
+      `openai>=1.0`) and say why.
+      Hints: Step 02 panel + command; the README requirements table too.
+- [ ] **16 broad `except Exception: pass` blocks can hide anti-scam failures** [P3] [code audit] [size:M]
+      Why: if `guild.create_role("NAUGHTY")` fails, the anti-scam action becomes a
+      silent no-op — the channel still gets a "🚨 Anti-Scam Ban" post while the member
+      keeps their roles, and nothing is logged.
+      Done when: the anti-scam path prints a one-line warning on failure (and the other
+      broad handlers are narrowed where they mask a real fault).
+      Hints: lines 1123, 1659, 2484, 2528, 2684, 2700, 2702, 2717, 2747, 2764, 2781,
+      2880, 3374, 3398, 3437.
+
 ## Decisions made (review me)
 
 - **2026-10-07 · `/poll` cog 04h design** — the design questions the TRIAL task
