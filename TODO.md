@@ -2,7 +2,7 @@
 
 ## Project summary
 
-Botkit is a **single-document provisioning runbook** (`BOTKIT.agent.md`, ~3.3k lines)
+Botkit is a **single-document provisioning runbook** (`BOTKIT.agent.md`, ~3.8k lines)
 that an AI coding agent executes to build a Discord bot from an empty folder:
 music, weather, AI chat, AI server designer, verification, reminders, and utility
 commands. `README.md` is the human-facing overview. There is no application code in
@@ -45,15 +45,28 @@ this repo — the runbook writes every file inline.
       Multi-guild aware (shows up to 3). Verified: runbook block compiles, panel
       shows/hides correctly against a stub Music cog.
 
+### Maintenance — doc consistency (worker run 2026-10-06)
+- [x] README line-count claims 3,771 → 3,809 (stale since c92f605 added 41 lines
+      to BOTKIT.agent.md without bumping them)
+- [x] README "22 WMO codes" → 24 (WEATHER_MAP has 24 entries)
+- [x] README question count normalised — "5-7" and "4–6" → 5 (Step 00 asks 5)
+- [x] Runbook Step-03 example said "Proceeding to Step 04 — dependency
+      installation"; Step 04 is the bot skeleton and dependencies are Step 02
+- [x] Runbook `cogs/reminders.py` docstring no longer claims on-disk persistence
+      it doesn't implement
+- [x] TODO project summary "~3.3k lines" → "~3.8k lines"
+
 ### Later
 - [ ] Optional: a writable operator console (send-as-bot, !sync, !reload) behind a
       second opt-in — deferred; user chose read-only for now.
 
 ## Open questions / notes
 
-- **Latent inconsistency (not fixed):** `cogs/reminders.py` docstring claims
-  "Reminders persist in data/reminders.json and survive restarts" but the
-  implementation only does an in-process `asyncio.sleep` — nothing is written or
-  reloaded. The Live Console therefore has no reminder list to show (Buddileaf's
-  did). Left the reminders panel out of `tui.py`. Fixing the cog to actually
-  persist is a behaviour change — flagged for the user, not auto-fixed.
+- **Latent inconsistency (docstring fixed, behaviour still open):** `cogs/reminders.py`
+  only does an in-process `asyncio.sleep` — nothing is written or reloaded, so
+  reminders die with the process. The docstring no longer claims otherwise
+  (fixed in the 2026-10-06 worker run). `REMINDERS_FILE` and the unused `json`
+  import were left in place as the hook for a real fix. The Live Console
+  therefore has no reminder list to show (Buddileaf's did) — the reminders panel
+  stays out of `tui.py` until this is resolved. Implementing persistence is a
+  behaviour change — flagged for the user, not auto-fixed.

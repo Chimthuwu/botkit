@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#-what-is-this"><img alt="Docs" src="https://img.shields.io/badge/docs-3,771_lines-5865F2?style=flat-square"></a>
+  <a href="#-what-is-this"><img alt="Docs" src="https://img.shields.io/badge/docs-3,809_lines-5865F2?style=flat-square"></a>
   <a href="#-file-index"><img alt="Files" src="https://img.shields.io/badge/files-1_runbook-5865F2?style=flat-square"></a>
   <a href="#-architecture"><img alt="Architecture" src="https://img.shields.io/badge/arch-LLM_driven-F05032?style=flat-square&logo=openai&logoColor=white"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
@@ -72,7 +72,7 @@ Everything runs on **free-tier models** via OpenRouter. Zero paid API keys requi
 | Feature | Commands | How |
 |---|---|---|
 | 🎧 **Music** | `/play`, `/skip`, `/stop`, `/pause`, `/resume`, `/queue`, `/volume`, `/autoplay`, `/effects`, `/nowplaying` | yt-dlp → ffmpeg → Discord voice |
-| 🌤️ **Weather** | `/weather <city>` | Open-Meteo free API — 22 WMO codes, dynamic embed colours |
+| 🌤️ **Weather** | `/weather <city>` | Open-Meteo free API — 24 WMO codes, dynamic embed colours |
 | 🤖 **AI Chat** | `/aichat` + `@mention` | OpenRouter `:free` models, two toggleable personalities, per-channel config |
 | 🧠 **AI Server Designer** | `/ai_server_design`, `/ai_category_design` | Describe a theme, LLM designs categories/channels/roles, dry-run preview before anything is built |
 | 🛡️ **Verification** | `/verify`, `/verifystyle`, `/welcome-test` | Chatbot intro gate or password mode, private channels, anti-scam scanning, `SetPasswordModal` |
@@ -148,7 +148,7 @@ botkit/
 │
 ├── README.md                  ← You are here
 │
-└── BOTKIT.agent.md            ← Bot provisioning runbook (3,771 lines)
+└── BOTKIT.agent.md            ← Bot provisioning runbook (3,809 lines)
     ├── Step 00 — Intent (bot type, name, location, server designer + console opt-ins)
     ├── Step 01 — Discord app creation (4 guided panels)
     ├── Step 02 — Dependencies (pip + ffmpeg)
@@ -174,7 +174,7 @@ botkit/
 ```
 1. Open a terminal in an empty folder.
 2. Invoke an AI coding agent with BOTKIT.agent.md.
-3. Answer 5-7 questions the agent asks you.
+3. Answer 5 questions the agent asks you.
 4. Watch it write every file and guide you through setup.
 5. python main.py
 ```
@@ -217,7 +217,7 @@ have daily caps but rotate across 4+ providers.
 These aren't docs to read — they're runbooks to **execute**. An AI agent reads
 the `.agent.md` file and becomes a provisioning wizard: asking the right questions,
 creating the right files, collecting credentials safely, and running verification
-tests. The human answers 4–6 multiple-choice questions and pastes one token.
+tests. The human answers 5 questions and pastes one token.
 
 ---
 

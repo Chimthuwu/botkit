@@ -166,7 +166,7 @@ Found OPENROUTER_API_KEY in .env.
 
 ──────── ◈ ════════ ◈ ────────
 
-Proceeding to Step 04 — dependency installation.
+Proceeding to Step 04 — the bot skeleton.
 
 ⟡ READY ⟡
 ```
@@ -1748,7 +1748,7 @@ Commands:
     /remind <time> <message>    e.g. /remind 10m Pizza's ready!
                                  Supports: 30s, 5m, 2h, 1d
 
-Reminders persist in data/reminders.json and survive restarts.
+Reminders are held in memory for this session only — they do not survive a restart.
 """
 
 import asyncio
